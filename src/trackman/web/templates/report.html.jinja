@@ -1,0 +1,29 @@
+{% extends "base.html.jinja" %}
+{% block title %}Session {{ session_date }} — TrackMan{% endblock %}
+{% block content %}
+<h1 style="font-size:1.3rem">Session {{ session_date }} <span class="muted" style="font-size:.9rem">({{ shots_n }} shots)</span></h1>
+<p class="muted">Report {{ report_id }}</p>
+<div class="panel">
+  <h2>Club stats for this session</h2>
+  <table>
+    <tr><th class="left">Club</th><th>Shots</th><th>Longest</th><th>Avg</th><th>Middle</th>
+        <th>Middle 60%</th><th>Shortest</th><th>Avg side</th><th>Side σ</th><th>Left</th><th>Right</th></tr>
+    {% for row in stats %}
+    <tr>
+      <td class="left"><a class="clublink" href="/club/{{ row.club | urlencode }}">{{ row.club }}</a></td>
+      <td>{{ row.shots }}</td><td>{{ row.longest }}</td><td>{{ row.avg }}</td>
+      <td>{{ row.middle }}</td><td>{{ row.middle_60 }}</td><td>{{ row.shortest }}</td>
+      <td>{{ row.avg_side }}</td><td>{{ row.side_stdev }}</td><td>{{ row.left }}</td><td>{{ row.right }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+<div class="panel"><h2>Carry distance</h2><div id="distance-fig"></div></div>
+<div class="panel"><h2>Dispersion map</h2><div id="dispersion-fig"></div></div>
+{% endblock %}
+{% block plots %}
+<script>
+renderFig("distance-fig", {{ distance_fig | tojson }});
+renderFig("dispersion-fig", {{ dispersion_fig | tojson }});
+</script>
+{% endblock %}

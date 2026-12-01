@@ -1,0 +1,42 @@
+{% extends "base.html.jinja" %}
+{% block title %}Overview — TrackMan{% endblock %}
+{% block content %}
+<div class="toolbar">
+  <b>Scope:</b>
+  <a href="/?scope=all" class="{{ 'active' if scope == 'all' }}">All sessions</a>
+  <a href="/?scope=latest" class="{{ 'active' if scope == 'latest' }}">Latest session</a>
+  <form method="get" action="/" style="display:inline-flex;gap:.4rem">
+    <input type="hidden" name="scope" value="{{ scope }}">
+    <input type="date" name="since" value="{{ since }}" title="Since date">
+    <button type="submit">Apply</button>
+  </form>
+</div>
+<div class="cards">
+  <div class="card"><div class="num">{{ headline.shots }}</div><div class="lbl">Shots</div></div>
+  <div class="card"><div class="num">{{ headline.sessions }}</div><div class="lbl">Sessions</div></div>
+  <div class="card"><div class="num">{{ headline.clubs }}</div><div class="lbl">Clubs</div></div>
+  <div class="card"><div class="num" style="font-size:1rem;padding-top:.4rem">{{ headline.date_range }}</div><div class="lbl">Date range</div></div>
+</div>
+<div class="panel">
+  <h2>Club stats</h2>
+  <table>
+    <tr><th class="left">Club</th><th>Shots</th><th>Longest</th><th>Avg</th><th>Middle</th>
+        <th>Middle 60%</th><th>Shortest</th><th>Avg side</th><th>Side σ</th><th>Left</th><th>Right</th></tr>
+    {% for row in stats %}
+    <tr>
+      <td class="left"><a class="clublink" href="/club/{{ row.club | urlencode }}">{{ row.club }}</a></td>
+      <td>{{ row.shots }}</td><td>{{ row.longest }}</td><td>{{ row.avg }}</td>
+      <td>{{ row.middle }}</td><td>{{ row.middle_60 }}</td><td>{{ row.shortest }}</td>
+      <td>{{ row.avg_side }}</td><td>{{ row.side_stdev }}</td><td>{{ row.left }}</td><td>{{ row.right }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p class="muted">Side: − left / + right of target (yd). Middle 60%: average of the middle three-fifths of shots.</p>
+</div>
+<div class="panel"><h2>Carry distance by club</h2><div id="distance-fig"></div></div>
+<div class="panel"><h2>Dispersion map</h2><div id="dispersion-fig"></div></div>
+{% endblock %}
+{% block plots %}
+<script>renderFig("distance-fig", {{ distance_fig | tojson }});</script>
+<script>renderFig("dispersion-fig", {{ dispersion_fig | tojson }});</script>
+{% endblock %}

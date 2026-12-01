@@ -1,18 +1,14 @@
 """CLI: scrape TrackMan share URLs into a growing local database and analyze."""
 
-import json
 import os
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 
 import click
 
 from .charts import plot_carry_trend, plot_distances, plot_dispersion, plot_dispersion_trend
-from .parser import parse_report
-from .scraper import fetch_report, ReportFetchError
 from .stats import club_history, club_stats
 from .store import Store
-from .urlutil import parse_share_url
 
 
 def _default_data_dir() -> Path:
@@ -43,39 +39,16 @@ def main(ctx, data_dir, output_dir):
 @click.pass_context
 def scrape(ctx, share_url, api_url):
     """Fetch a TrackMan share report and append its shots to the database."""
+    from .ingest import ingest, IngestError
+    click.echo("Fetching report ...")
     try:
-        ref = parse_share_url(share_url)
-    except ValueError as exc:
+        result = ingest(share_url, data_dir=ctx.obj["data_dir"], api_url=api_url)
+    except IngestError as exc:
         raise click.ClickException(str(exc))
-    click.echo(f"Fetching report {ref.report_id} ...")
-    try:
-        payload = fetch_report(ref, api_url=api_url)
-    except ReportFetchError as exc:
-        raise click.ClickException(str(exc))
-
-    data_dir: Path = ctx.obj["data_dir"]
-    raw_dir = data_dir / "raw"
-    raw_dir.mkdir(parents=True, exist_ok=True)
-    (raw_dir / f"{ref.report_id}.json").write_text(json.dumps(payload))
-
-    shots = parse_report(payload, ball_type=ref.ball_type,
-                         altitude=ref.altitude, temperature=ref.temperature)
-    if not shots:
-        raise click.ClickException(f"Report {ref.report_id} contained no usable shots.")
-    session_date = max((s["session_date"] for s in shots if s["session_date"]), default="")
-
-    store = Store(data_dir / "trackman.db")
-    store.upsert_report(
-        ref.report_id, url=share_url,
-        fetched_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        session_date=session_date, ball_type=ref.ball_type,
-        altitude=ref.altitude, temperature=ref.temperature, shot_count=len(shots))
-    store.append_shots(shots)
-
-    clubs = sorted({s["club"] for s in shots})
-    click.echo(f"Stored {len(shots)} shots from {session_date or 'unknown date'} "
-               f"across {len(clubs)} club groups: {', '.join(clubs)}")
-    click.echo(f"Database: {data_dir / 'trackman.db'}")
+    click.echo(f"Stored {result.shot_count} shots from {result.session_date or 'unknown date'} "
+               f"across {len(result.clubs)} club groups: {', '.join(result.clubs)}")
+    click.echo(f"Report {result.report_id}")
+    click.echo(f"Database: {ctx.obj['data_dir'] / 'trackman.db'}")
 
 
 @main.command("list")
@@ -169,6 +142,24 @@ def rebuild(ctx):
     store = Store(data_dir / "trackman.db")
     count = store.rebuild_from_raw(raw_dir)
     click.echo(f"Rebuilt database from {raw_dir}: {count} shots.")
+
+
+@main.command()
+@click.option("--host", default="127.0.0.1", show_default=True,
+              help="Bind address. Keep it local: the app has no auth.")
+@click.option("--port", default=8321, show_default=True)
+@click.option("--reload", is_flag=True, help="Auto-reload on code changes (dev).")
+@click.pass_context
+def serve(ctx, host, port, reload):
+    """Run the local web dashboard (overview, trends, shots, scrape)."""
+    import uvicorn
+    if reload:
+        # uvicorn's reloader needs an import string, not an app instance
+        uvicorn.run("trackman.web_app:app", host=host, port=port, reload=True)
+        return
+    from .api import create_app
+    click.echo(f"TrackMan dashboard on http://{host}:{port} (data: {ctx.obj['data_dir']})")
+    uvicorn.run(create_app(ctx.obj["data_dir"]), host=host, port=port, log_level="warning")
 
 
 def _run_output_dir(ctx, out_subdir):

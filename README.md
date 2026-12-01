@@ -16,6 +16,23 @@ uv sync
 
 ## Usage
 
+### Web dashboard (everything from the browser)
+
+```bash
+uv run trackman serve        # → http://127.0.0.1:8321
+```
+
+- **Overview** — club stats (longest/middle/shortest, left/right bias, dispersion),
+  distance box plots, dispersion landing map; scope switch: all / latest / since
+- **Trends** — carry and dispersion across sessions (fills in as you add reports)
+- **Shots** — filterable, sortable shot table + CSV export
+- **Scrape** — paste one or many TrackMan share URLs and hit Scrape; results appear
+  per URL with a link into the fresh session. Re-pasting an old URL is safe (idempotent).
+
+Local-only by design: binds 127.0.0.1 and has no auth — don't expose it on your network.
+
+### CLI (unchanged, works alongside the web app)
+
 ```bash
 # 1. Scrape a report (paste the share URL TrackMan gave you). Idempotent.
 uv run trackman scrape "https://web-dynamic-reports.trackmangolf.com/?r=XXXX&nd_ballType=Premium&nd_altitude=0&nd_temperature=25..."

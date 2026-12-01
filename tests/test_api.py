@@ -1,0 +1,103 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from trackman.api import create_app
+from trackman.store import Store
+from conftest import REPORT_ID
+
+SHARE_URL = (f"https://web-dynamic-reports.trackmangolf.com/?r={REPORT_ID}"
+             "&nd_ballType=Premium&nd_altitude=0&nd_temperature=25")
+
+
+def make_post(payload, status=200):
+    def post(url, json=None, timeout=None, headers=None):
+        class Resp:
+            status_code = status
+            def raise_for_status(self):
+                if status >= 400:
+                    raise RuntimeError(f"HTTP {status}")
+            def json(self):
+                return payload
+        return Resp()
+    return post
+
+
+@pytest.fixture
+def client(tmp_path, sample_report):
+    def ingest_fn(url, **kwargs):
+        from trackman.ingest import ingest
+        return ingest(url, data_dir=tmp_path, api_url="http://mock.local/getreport",
+                      post=make_post(sample_report))
+
+    app = create_app(data_dir=tmp_path, ingest_fn=ingest_fn)
+    return TestClient(app)
+
+
+def post_scrape(client, url=SHARE_URL):
+    return client.post("/api/reports", json={"url": url},
+                       headers={"origin": "http://testserver"})
+
+
+def test_scrape_endpoint_happy_path(client):
+    resp = post_scrape(client)
+    assert resp.status_code == 201, resp.text
+    body = resp.json()
+    assert body["report_id"] == REPORT_ID
+    assert body["shot_count"] == 40
+    assert set(body["clubs"]) == {"Pitching Wedge", "50 Wedge", "7 Iron", "8 Iron"}
+
+
+def test_scrape_endpoint_bad_url_400(client):
+    resp = post_scrape(client, "https://example.com/nope")
+    assert resp.status_code == 400
+    assert "report id" in resp.json()["detail"].lower()
+
+
+def test_scrape_endpoint_expired_report_400(tmp_path):
+    def failing_ingest(url, **kwargs):
+        from trackman.ingest import IngestError
+        raise IngestError("The report link may have expired.")
+    app = create_app(data_dir=tmp_path, ingest_fn=failing_ingest)
+    resp = TestClient(app).post("/api/reports", json={"url": SHARE_URL},
+                                headers={"origin": "http://testserver"})
+    assert resp.status_code == 400
+    assert "expired" in resp.json()["detail"].lower()
+
+
+def test_scrape_requires_matching_origin(client):
+    resp = client.post("/api/reports", json={"url": SHARE_URL},
+                       headers={"origin": "https://evil.example.com"})
+    assert resp.status_code == 403
+
+
+def test_scrape_empty_body_422(client):
+    resp = client.post("/api/reports", json={"url": "   "},
+                       headers={"origin": "http://testserver"})
+    assert resp.status_code in (400, 422)
+
+
+def test_stats_and_shots_endpoints(client):
+    post_scrape(client)
+    stats = client.get("/api/stats").json()
+    assert len(stats) == 4
+    assert {"club", "shots", "longest", "avg", "middle", "avg_side", "side_stdev"} <= set(stats[0])
+
+    shots = client.get("/api/shots").json()
+    assert len(shots) == 40
+    seven = client.get("/api/shots?club=7 Iron").json()
+    assert len(seven) == 10
+    latest = client.get("/api/shots?scope=latest").json()
+    assert len(latest) == 40
+
+    history = client.get("/api/history").json()
+    assert len(history) == 4
+
+    reports = client.get("/api/reports").json()
+    assert reports[0]["report_id"] == REPORT_ID
+
+    assert client.get("/healthz").json()["status"] == "ok"
+
+
+def test_stats_bad_scope_400(client):
+    resp = client.get("/api/stats?scope=bogus")
+    assert resp.status_code == 400

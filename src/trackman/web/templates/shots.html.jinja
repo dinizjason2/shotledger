@@ -1,0 +1,60 @@
+{% extends "base.html.jinja" %}
+{% block title %}Shots — TrackMan{% endblock %}
+{% block content %}
+<div class="toolbar">
+  <form method="get" action="/shots" style="display:inline-flex;gap:.5rem;flex-wrap:wrap">
+    <select name="club">
+      <option value="">All clubs</option>
+      {% for c in clubs %}
+      <option value="{{ c }}" {{ 'selected' if c == club_filter }}>{{ c }}</option>
+      {% endfor %}
+    </select>
+    <select name="scope">
+      <option value="all" {{ 'selected' if scope == 'all' }}>All sessions</option>
+      <option value="latest" {{ 'selected' if scope == 'latest' }}>Latest session</option>
+    </select>
+    <input type="date" name="since" value="{{ since }}">
+    <button type="submit">Filter</button>
+  </form>
+  <a href="/shots.csv?{% if club_filter %}club={{ club_filter | urlencode }}&{% endif %}scope={{ scope }}{% if since %}&since={{ since }}{% endif %}">Download CSV</a>
+</div>
+<div class="panel">
+  <table id="shot-table">
+    <thead>
+    <tr><th class="left">Date</th><th class="left">Club</th><th>Carry</th><th>Total</th><th>Side</th>
+        <th>Club mph</th><th>Spin</th><th>Launch °</th><th>F2P °</th><th>Attack °</th><th>Smash</th><th class="left">Facility</th></tr>
+    </thead>
+    <tbody>
+    {% for s in shots %}
+      <tr><td class="left">{{ s.session_date }}</td><td class="left">{{ s.club }}</td>
+          <td>{{ s.carry_yd }}</td><td>{{ s.total_yd }}</td><td>{{ s.carry_side_yd }}</td>
+          <td>{{ s.club_speed_mph }}</td><td>{{ s.spin_rate_rpm }}</td><td>{{ s.launch_angle }}</td>
+          <td>{{ s.face_to_path }}</td><td>{{ s.attack_angle }}</td><td>{{ s.smash_factor }}</td>
+          <td class="left">{{ s.facility }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
+{% block plots %}
+<script>
+  document.querySelectorAll("#shot-table th").forEach((th, idx) => {
+    th.style.cursor = "pointer";
+    th.addEventListener("click", () => sortTable(idx, th));
+  });
+  let current = {th: null, asc: true};
+  function sortTable(col, th) {
+    const tbody = document.querySelector("#shot-table tbody");
+    const rows = Array.from(tbody.rows);
+    const asc = current.th === th ? !current.asc : true;
+    current = {th, asc};
+    rows.sort((a, b) => {
+      const x = a.cells[col].textContent.trim(), y = b.cells[col].textContent.trim();
+      const nx = parseFloat(x), ny = parseFloat(y);
+      const cmp = (!isNaN(nx) && !isNaN(ny)) ? nx - ny : x.localeCompare(y);
+      return asc ? cmp : -cmp;
+    });
+    rows.forEach(r => tbody.appendChild(r));
+  }
+</script>
+{% endblock %}

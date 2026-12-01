@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}TrackMan Dashboard{% endblock %}</title>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+  <style>
+    :root { --ink: #1c2733; --muted: #66788a; --line: #dde5ec; --accent: #1f6fb2; --bg: #f4f7fa; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+           color: var(--ink); background: var(--bg); }
+    header { background: #14314a; color: #fff; padding: .8rem 1.5rem; display: flex; align-items: baseline; gap: 1.5rem; flex-wrap: wrap; }
+    header .brand { font-weight: 700; font-size: 1.1rem; }
+    header a { color: #bcd6ea; text-decoration: none; }
+    header a.active, header a:hover { color: #fff; }
+    main { max-width: 1150px; margin: 1.5rem auto; padding: 0 1rem; }
+    .cards { display: flex; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.2rem; }
+    .card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: .9rem 1.2rem; min-width: 140px; }
+    .card .num { font-size: 1.6rem; font-weight: 700; }
+    .card .lbl { color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; }
+    .panel { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.2rem; margin-bottom: 1.2rem; }
+    .panel h2 { margin: .2rem 0 .8rem; font-size: 1.05rem; }
+    table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+    th, td { text-align: right; padding: .35rem .6rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    th:first-child, td:first-child { text-align: left; }
+    th { color: var(--muted); font-weight: 600; }
+    .toolbar { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin-bottom: 1rem; }
+    .toolbar a, .toolbar button { background: #fff; border: 1px solid var(--line); border-radius: 8px;
+      padding: .4rem .8rem; text-decoration: none; color: var(--ink); font-size: .9rem; cursor: pointer; }
+    .toolbar a.active, .toolbar button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    input, textarea, select { border: 1px solid var(--line); border-radius: 8px; padding: .45rem .6rem; font-size: .9rem; }
+    textarea { width: 100%; min-height: 110px; font-family: ui-monospace, monospace; }
+    .muted { color: var(--muted); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 1rem; }
+    .err { color: #b00020; } .ok { color: #1a7f37; }
+    a.clublink { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+<header>
+  <span class="brand">⛳ TrackMan</span>
+  <a href="/" class="{{ 'active' if active == 'overview' }}">Overview</a>
+  <a href="/trends" class="{{ 'active' if active == 'trends' }}">Trends</a>
+  <a href="/shots" class="{{ 'active' if active == 'shots' }}">Shots</a>
+  <a href="/scrape" class="{{ 'active' if active == 'scrape' }}">Scrape</a>
+</header>
+<main>
+{% block content %}{% endblock %}
+</main>
+<script>
+  function renderFig(id, fig) {
+    Plotly.newPlot(id, fig.data, fig.layout, fig.config || {displaylogo: false});
+  }
+</script>
+{% block plots %}{% endblock %}
+</body>
+</html>

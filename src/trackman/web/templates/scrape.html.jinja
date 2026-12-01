@@ -1,0 +1,46 @@
+{% extends "base.html.jinja" %}
+{% block title %}Scrape — TrackMan{% endblock %}
+{% block content %}
+<div class="panel">
+  <h2>Add reports</h2>
+  <p class="muted">Paste one or more TrackMan share URLs (web-dynamic-reports.trackmangolf.com/?r=…), one per line.</p>
+  <textarea id="urls" placeholder="https://web-dynamic-reports.trackmangolf.com/?r=XXXX-XXXX&nd_ballType=Premium&…"></textarea>
+  <div style="margin-top:.7rem">
+    <button class="primary" id="go" onclick="scrapeAll()">Scrape</button>
+    <span id="status" class="muted"></span>
+  </div>
+  <ul id="results"></ul>
+</div>
+{% endblock %}
+{% block plots %}
+<script>
+  async function scrapeAll() {
+    const urls = document.getElementById("urls").value.split("\n").map(s => s.trim()).filter(Boolean);
+    const results = document.getElementById("results");
+    const status = document.getElementById("status");
+    results.innerHTML = "";
+    for (const url of urls) {
+      const li = document.createElement("li");
+      li.textContent = url + " … ";
+      results.appendChild(li);
+      try {
+        const resp = await fetch("/api/reports", {
+          method: "POST",
+          headers: {"content-type": "application/json"},
+          body: JSON.stringify({url}),
+        });
+        const body = await resp.json();
+        if (resp.ok) {
+          li.innerHTML += `<span class="ok">${body.shot_count} shots · ${body.session_date} · ` +
+            `${body.clubs.join(", ")} — <a href="/report/${body.report_id}">view</a></span>`;
+        } else {
+          li.innerHTML += `<span class="err">${body.detail || resp.status}</span>`;
+        }
+      } catch (e) {
+        li.innerHTML += `<span class="err">${e}</span>`;
+      }
+      status.textContent = urls.length + " processed";
+    }
+  }
+</script>
+{% endblock %}

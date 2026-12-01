@@ -140,3 +140,9 @@ def test_rebuild_from_raw(runner):
     csvs = sorted(runner.output_dir.rglob("shots.csv"))
     df = pd.read_csv(csvs[-1])
     assert len(df) == 40
+
+
+def test_serve_command_exists():
+    result = CliRunner().invoke(main, ["serve", "--help"])
+    assert result.exit_code == 0
+    assert "--port" in result.output

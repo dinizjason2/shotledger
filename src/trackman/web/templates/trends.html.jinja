@@ -1,0 +1,28 @@
+{% extends "base.html.jinja" %}
+{% block title %}Trends — TrackMan{% endblock %}
+{% block content %}
+<div class="toolbar">
+  <b>Sessions stored: {{ sessions }}</b>
+  <form method="get" action="/trends" style="display:inline-flex;gap:.4rem;margin-left:1rem">
+    <input type="date" name="since" value="{{ since }}" title="Since date">
+    <button type="submit">Apply</button>
+  </form>
+  {% if sessions < 2 %}<span class="muted">— scrape a second session to see movement over time</span>{% endif %}
+</div>
+{% if carry_fig %}
+<div class="panel"><h2>Average carry per session</h2><div id="carry-fig"></div></div>
+<div class="panel"><h2>Directional bias (negative = left)</h2><div id="bias-fig"></div></div>
+<div class="panel"><h2>Dispersion size (side σ, lower = tighter)</h2><div id="spread-fig"></div></div>
+{% else %}
+<div class="panel"><p class="muted">No shots yet — <a href="/scrape">scrape a report</a> to start building trend history.</p></div>
+{% endif %}
+{% endblock %}
+{% block plots %}
+{% if carry_fig %}
+<script>
+renderFig("carry-fig", {{ carry_fig | tojson }});
+renderFig("bias-fig", {{ bias_fig | tojson }});
+renderFig("spread-fig", {{ spread_fig | tojson }});
+</script>
+{% endif %}
+{% endblock %}
