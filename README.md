@@ -1,8 +1,9 @@
-# TrackMan Shot Database
+# ShotLedger
 
-Scrapes TrackMan **share-report** URLs (the `web-dynamic-reports.trackmangolf.com/?r=...`
-links) into a growing local SQLite database of your shots, then produces distance /
-dispersion stats, charts, and CSVs — including trends across all your range sessions.
+Personal golf shot database: scrape TrackMan **share-report** URLs (the
+`web-dynamic-reports.trackmangolf.com/?r=...` links) into a growing local SQLite
+database of your shots, with a web dashboard plus CLI for distance / dispersion
+stats, charts, and CSVs — including trends across all your range sessions.
 
 No login and no browser scraping: the report page is a React app that pulls full shot
 JSON from `https://golf-player-activities.trackmangolf.com/api/reports/getreport`, and
