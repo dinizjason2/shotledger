@@ -56,7 +56,8 @@ def register_pages(app: FastAPI, store_fn, load_shots_fn):
         stats = club_stats(shots)
         history = club_history(shots).sort_values("session_date", ascending=False)
         param_cols = ["spin_rate_rpm", "launch_angle", "club_speed_mph",
-                      "dynamic_loft", "face_to_path", "attack_angle", "hang_time_s"]
+                      "dynamic_loft", "face_to_path", "attack_angle",
+                      "curve", "max_height_yd", "landing_angle", "hang_time_s"]
         params = (shots.groupby("session_date")[param_cols].mean().round(1)
                   .reset_index().sort_values("session_date", ascending=False))
         return templates.TemplateResponse(request, "club.html.jinja", {
@@ -124,8 +125,8 @@ def register_pages(app: FastAPI, store_fn, load_shots_fn):
 
 def _display_shots(df: pd.DataFrame):
     cols = ["session_date", "club", "carry_yd", "total_yd", "carry_side_yd",
-            "club_speed_mph", "spin_rate_rpm", "launch_angle", "face_to_path",
-            "attack_angle", "smash_factor", "facility"]
+            "club_speed_mph", "spin_rate_rpm", "launch_angle", "curve",
+            "face_to_path", "attack_angle", "smash_factor"]
     out = df[cols].round(1)
     return out.to_dict(orient="records")
 

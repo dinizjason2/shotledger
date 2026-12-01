@@ -71,6 +71,12 @@ metric), `club_stats.csv`, `club_history.csv`.
 
 All values are converted to **yards / mph** (TrackMan's API serves metric). Side
 signs follow TrackMan: negative = left, positive = right (for a right-handed player).
+The shot table captures ~38 columns — distances, speeds, spin (rate, axis, loft,
+index), launch/direction/landing angles, curve, peak height, low point, impact,
+smash, club category, handedness, and tee position. Everything else in the report
+(ball + club 3D trajectory point arrays, video references, player, device, settings)
+lives in the raw JSON archive; add any of it to the queryable table later by
+extending `parser.SHOT_COLUMNS` and running `shotledger rebuild`.
 
 ## Tests
 

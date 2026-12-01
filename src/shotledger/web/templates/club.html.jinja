@@ -24,11 +24,13 @@
   <h2>Average launch conditions per session</h2>
   <table>
     <tr><th class="left">Session</th><th>Club speed (mph)</th><th>Spin (rpm)</th><th>Launch °</th>
-        <th>Dynamic loft °</th><th>Face-to-path °</th><th>Attack °</th><th>Hang (s)</th></tr>
+        <th>Dynamic loft °</th><th>Face-to-path °</th><th>Attack °</th><th>Curve (yd)</th>
+        <th>Peak (yd)</th><th>Landing °</th><th>Hang (s)</th></tr>
     {% for row in params %}
     <tr><td class="left">{{ row.session_date }}</td><td>{{ row.club_speed_mph }}</td>
         <td>{{ row.spin_rate_rpm }}</td><td>{{ row.launch_angle }}</td><td>{{ row.dynamic_loft }}</td>
-        <td>{{ row.face_to_path }}</td><td>{{ row.attack_angle }}</td><td>{{ row.hang_time_s }}</td></tr>
+        <td>{{ row.face_to_path }}</td><td>{{ row.attack_angle }}</td><td>{{ row.curve }}</td>
+        <td>{{ row.max_height_yd }}</td><td>{{ row.landing_angle }}</td><td>{{ row.hang_time_s }}</td></tr>
     {% endfor %}
   </table>
 </div>

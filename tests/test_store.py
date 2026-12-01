@@ -9,7 +9,7 @@ def shot(shot_id, club="7 Iron", date="2026-12-01", carry=150.0, side=0.0,
     return {
         "report_id": report, "shot_id": shot_id, "session_date": date,
         "shot_time": f"{date}T10:00:00+00:00", "club": club, "ball_type": "Premium",
-        "facility": "Range", "carry_yd": carry, "total_yd": carry + 5,
+        "carry_yd": carry, "total_yd": carry + 5,
         "carry_side_yd": side, "total_side_yd": side + 1,
         "club_speed_mph": club_speed, "ball_speed_mph": 130.0, "spin_rate_rpm": spin,
         "launch_angle": 15.0, "dynamic_loft": 28.0, "face_angle": 0.0, "club_path": 0.0,
@@ -105,3 +105,30 @@ def test_store_load_shots_returns_dataframe_with_numeric_dtypes(store):
     df = store.load_shots()
     assert isinstance(df, pd.DataFrame)
     assert str(df["carry_yd"].dtype).startswith("float")
+
+
+def test_old_database_is_migrated_in_place(tmp_path):
+    """A pre-extension DB gets new columns added and facility dropped."""
+    import sqlite3
+    db = tmp_path / "shotledger.db"
+    conn = sqlite3.connect(db)
+    conn.execute("""CREATE TABLE shots (
+        report_id TEXT NOT NULL, shot_id TEXT NOT NULL, session_date TEXT,
+        shot_time TEXT, club TEXT, ball_type TEXT, facility TEXT,
+        carry_yd REAL, total_yd REAL, carry_side_yd REAL, total_side_yd REAL,
+        club_speed_mph REAL, ball_speed_mph REAL, spin_rate_rpm REAL,
+        launch_angle REAL, dynamic_loft REAL, face_angle REAL, club_path REAL,
+        face_to_path REAL, attack_angle REAL, smash_factor REAL, hang_time_s REAL,
+        impact_height REAL, impact_offset REAL,
+        PRIMARY KEY (report_id, shot_id))""")
+    conn.execute("INSERT INTO shots (report_id, shot_id, club, carry_yd, facility) "
+                 "VALUES ('r', 's', '7 Iron', 150.0, 'Old Range')")
+    conn.commit()
+    conn.close()
+
+    store = Store(db)  # opening triggers migration
+    cols = {c: None for c in store.load_shots().columns}
+    assert "curve" in cols and "landing_angle" in cols and "tee_position_z" in cols
+    assert "facility" not in cols
+    row = store.load_shots().iloc[0]
+    assert row["carry_yd"] == 150.0  # data preserved through migration

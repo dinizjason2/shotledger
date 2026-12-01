@@ -22,15 +22,15 @@
   <table id="shot-table">
     <thead>
     <tr><th class="left">Date</th><th class="left">Club</th><th>Carry</th><th>Total</th><th>Side</th>
-        <th>Club mph</th><th>Spin</th><th>Launch °</th><th>F2P °</th><th>Attack °</th><th>Smash</th><th class="left">Facility</th></tr>
+        <th>Club mph</th><th>Spin</th><th>Launch °</th><th>Curve</th><th>F2P °</th><th>Attack °</th><th>Smash</th></tr>
     </thead>
     <tbody>
     {% for s in shots %}
       <tr><td class="left">{{ s.session_date }}</td><td class="left">{{ s.club }}</td>
           <td>{{ s.carry_yd }}</td><td>{{ s.total_yd }}</td><td>{{ s.carry_side_yd }}</td>
           <td>{{ s.club_speed_mph }}</td><td>{{ s.spin_rate_rpm }}</td><td>{{ s.launch_angle }}</td>
-          <td>{{ s.face_to_path }}</td><td>{{ s.attack_angle }}</td><td>{{ s.smash_factor }}</td>
-          <td class="left">{{ s.facility }}</td></tr>
+          <td>{{ s.curve }}</td><td>{{ s.face_to_path }}</td><td>{{ s.attack_angle }}</td>
+          <td>{{ s.smash_factor }}</td></tr>
     {% endfor %}
     </tbody>
   </table>

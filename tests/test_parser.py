@@ -34,8 +34,23 @@ def test_shot_row_fields_and_unit_conversions(sample_report):
     assert s["hang_time_s"] == pytest.approx(5.07, abs=0.001)
     assert s["impact_height"] == pytest.approx(-0.00809, abs=1e-5)
     assert s["impact_offset"] == pytest.approx(0.00111, abs=1e-5)
+    # extended fields from the full measurement record
+    # (Curve arrives from the API already in yards, not metres)
+    assert s["curve"] == pytest.approx(-6.68, abs=0.01)
+    assert s["spin_axis"] == pytest.approx(-8.5, abs=0.01)
+    assert s["launch_direction"] == pytest.approx(-1.59, abs=0.01)
+    assert s["spin_loft"] == pytest.approx(34.29, abs=0.01)
+    assert s["max_height_yd"] == pytest.approx(23.7, abs=0.05)
+    assert s["landing_angle"] == pytest.approx(46.27, abs=0.01)
+    assert s["low_point_yd"] == pytest.approx(0.07, abs=0.01)
+    assert s["spin_index"] == pytest.approx(0.950, abs=0.001)
+    assert s["smash_index"] == pytest.approx(0.984, abs=0.001)
+    assert s["ball_speed_diff_mph"] == pytest.approx(-1.53, abs=0.01)
+    assert s["spin_rate_diff"] == pytest.approx(-335.4, abs=0.1)
+    assert s["club_category"] == "Iron"
+    assert s["handedness"] == "Right"
+    assert s["tee_position_x"] == pytest.approx(0.02, abs=0.005)
     assert s["ball_type"] == "Premium"
-    assert s["facility"] == "Fixture Golf Club"
 
 
 def test_parse_report_keeps_all_clubs_with_names_normalized(sample_report):

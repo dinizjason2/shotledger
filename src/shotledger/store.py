@@ -27,17 +27,25 @@ CREATE TABLE IF NOT EXISTS shots (
     shot_time TEXT,
     club TEXT,
     ball_type TEXT,
-    facility TEXT,
     carry_yd REAL, total_yd REAL, carry_side_yd REAL, total_side_yd REAL,
     club_speed_mph REAL, ball_speed_mph REAL, spin_rate_rpm REAL,
     launch_angle REAL, dynamic_loft REAL, face_angle REAL, club_path REAL,
     face_to_path REAL, attack_angle REAL, smash_factor REAL, hang_time_s REAL,
     impact_height REAL, impact_offset REAL,
+    launch_direction REAL, curve REAL, spin_axis REAL, spin_loft REAL,
+    max_height_yd REAL, landing_angle REAL, low_point_yd REAL,
+    spin_index REAL, smash_index REAL, ball_speed_diff_mph REAL,
+    spin_rate_diff REAL, club_category TEXT, handedness TEXT,
+    tee_position_x REAL, tee_position_y REAL, tee_position_z REAL,
     PRIMARY KEY (report_id, shot_id)
 );
 CREATE INDEX IF NOT EXISTS idx_shots_date ON shots (session_date);
 CREATE INDEX IF NOT EXISTS idx_shots_club ON shots (club);
 """
+
+# Columns dropped from the shots table (kept here so old databases migrate away
+# from them; raw JSON archives still contain everything).
+_DROPPED_COLUMNS = {"facility"}
 
 
 class Store:
@@ -46,6 +54,25 @@ class Store:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         with self._conn() as conn:
             conn.executescript(_SCHEMA)
+            self._migrate(conn)
+
+    @staticmethod
+    def _migrate(conn):
+        """Add columns introduced after a DB was created; drop retired ones.
+
+        The raw JSON archives are the source of truth, so a migrated or
+        rebuilt database always matches the current shot schema.
+        """
+        existing = {row[1] for row in conn.execute("PRAGMA table_info(shots)")}
+        desired = [c for c in SHOT_COLUMNS if c not in _DROPPED_COLUMNS]
+        sql_types = {"club_category": "TEXT", "handedness": "TEXT"}
+        for column in desired:
+            if column not in existing:
+                conn.execute(f"ALTER TABLE shots ADD COLUMN {column} "
+                             f"{sql_types.get(column, 'REAL')}")
+        for column in _DROPPED_COLUMNS:
+            if column in existing:
+                conn.execute(f"ALTER TABLE shots DROP COLUMN {column}")
 
     def _conn(self):
         return sqlite3.connect(self.db_path)
