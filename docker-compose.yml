@@ -1,0 +1,29 @@
+# Run ShotLedger on a host that is not your laptop.
+#
+#   docker compose up -d
+#   open http://127.0.0.1:8321
+#
+# The ./data and ./archive directories next to this file are the whole history;
+# back them up, do not delete them. See README "Running it on another host".
+
+services:
+  shotledger:
+    image: ghcr.io/petecheslock/shotledger:latest
+    container_name: shotledger
+    restart: unless-stopped
+    environment:
+      # Where the SQLite db + raw/ report JSON live inside the container.
+      SHOTLEDGER_DATA_DIR: /data
+      # Extra long-term archive for raw report JSON — written on every scrape,
+      # independent of the db. Point it at a mounted NAS/share so the JSON
+      # survives even if the app and its database are lost. Empty = disabled.
+      SHOTLEDGER_ARCHIVE_DIR: /archive
+      # Bind inside the container; the port mapping below keeps it loopback-only
+      # on the host. The app has no auth — do not publish 0.0.0.0:8321:8321.
+      SHOTLEDGER_HOST: 0.0.0.0
+      SHOTLEDGER_PORT: "8321"
+    ports:
+      - "127.0.0.1:8321:8321"
+    volumes:
+      - ./data:/data
+      - ./archive:/archive

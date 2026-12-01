@@ -57,6 +57,29 @@ def runner(tmp_path, monkeypatch, api_server):
     return SimpleNamespace(invoke=invoke, data_dir=data_dir, output_dir=output_dir)
 
 
+def test_scrape_with_archive_dir_writes_raw_copy(runner, tmp_path):
+    archive = tmp_path / "vault"
+    result = runner.invoke("scrape", "--archive-dir", str(archive), SHARE_URL_LOCAL)
+    assert result.exit_code == 0, result.output
+    assert (archive / f"{REPORT_ID}.json").exists()
+    assert (runner.data_dir / "raw" / f"{REPORT_ID}.json").exists()
+
+
+def test_scrape_archives_from_env_var(runner, tmp_path, monkeypatch):
+    archive = tmp_path / "env-vault"
+    monkeypatch.setenv("SHOTLEDGER_ARCHIVE_DIR", str(archive))
+    result = runner.invoke("scrape", SHARE_URL_LOCAL)
+    assert result.exit_code == 0, result.output
+    assert (archive / f"{REPORT_ID}.json").exists()
+
+
+def test_scrape_with_no_archive_configured_writes_only_data_dir(runner, monkeypatch):
+    monkeypatch.delenv("SHOTLEDGER_ARCHIVE_DIR", raising=False)
+    result = runner.invoke("scrape", SHARE_URL_LOCAL)
+    assert result.exit_code == 0, result.output
+    assert sorted(p.name for p in runner.data_dir.iterdir()) == ["raw", "shotledger.db"]
+
+
 def test_scrape_then_list_and_analyze_end_to_end(runner):
     result = runner.invoke("scrape", SHARE_URL_LOCAL)
     assert result.exit_code == 0, result.output

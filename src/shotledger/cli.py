@@ -36,13 +36,19 @@ def main(ctx, data_dir, output_dir):
 @main.command()
 @click.argument("share_url")
 @click.option("--api-url", default=None, hidden=True)
+@click.option("--archive-dir", type=click.Path(path_type=Path), default=None,
+              help="Also write the raw report JSON here, for long-term storage "
+                   "outside the data dir (default $SHOTLEDGER_ARCHIVE_DIR).")
 @click.pass_context
-def scrape(ctx, share_url, api_url):
+def scrape(ctx, share_url, api_url, archive_dir):
     """Fetch a TrackMan share report and append its shots to the database."""
     from .ingest import ingest, IngestError
+    from .config import resolve_archive_dir
+    archive = resolve_archive_dir(archive_dir)
     click.echo("Fetching report ...")
     try:
-        result = ingest(share_url, data_dir=ctx.obj["data_dir"], api_url=api_url)
+        result = ingest(share_url, data_dir=ctx.obj["data_dir"], api_url=api_url,
+                        archive_dir=archive)
     except IngestError as exc:
         raise click.ClickException(str(exc))
     click.echo(f"Stored {result.shot_count} shots from {result.session_date or 'unknown date'} "
@@ -145,14 +151,19 @@ def rebuild(ctx):
 
 
 @main.command()
-@click.option("--host", default="127.0.0.1", show_default=True,
-              help="Bind address. Keep it local: the app has no auth.")
-@click.option("--port", default=8321, show_default=True)
+@click.option("--host", default=None,
+              help="Bind address. Default $SHOTLEDGER_HOST, else 127.0.0.1. "
+                   "Keep it local: the app has no auth.")
+@click.option("--port", default=None, type=int,
+              help="Port. Default $SHOTLEDGER_PORT, else 8321.")
 @click.option("--reload", is_flag=True, help="Auto-reload on code changes (dev).")
 @click.pass_context
 def serve(ctx, host, port, reload):
     """Run the local web dashboard (overview, trends, shots, scrape)."""
+    import os
     import uvicorn
+    host = host or os.environ.get("SHOTLEDGER_HOST") or "127.0.0.1"
+    port = port or int(os.environ.get("SHOTLEDGER_PORT") or 8321)
     if reload:
         # uvicorn's reloader needs an import string, not an app instance
         uvicorn.run("shotledger.web_app:app", host=host, port=port, reload=True)

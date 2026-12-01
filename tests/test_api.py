@@ -127,3 +127,29 @@ def test_dispersion_bad_scope_400(client):
 def test_stats_bad_scope_400(client):
     resp = client.get("/api/stats?scope=bogus")
     assert resp.status_code == 400
+
+
+def test_scrape_archives_to_env_configured_dir(tmp_path, monkeypatch, sample_report):
+    """SHOTLEDGER_ARCHIVE_DIR is what docker compose sets; scrapes must honour it."""
+    archive = tmp_path / "vault"
+    monkeypatch.setenv("SHOTLEDGER_ARCHIVE_DIR", str(archive))
+    data_dir = tmp_path / "data"
+
+    def ingest_fn(url, **kwargs):
+        from shotledger.ingest import ingest
+        return ingest(url, data_dir=data_dir, api_url="http://mock.local/getreport",
+                      post=make_post(sample_report), **kwargs)
+
+    app = create_app(data_dir=data_dir, ingest_fn=ingest_fn)
+    resp = TestClient(app).post("/api/reports", json={"url": SHARE_URL},
+                               headers={"origin": "http://testserver"})
+    assert resp.status_code == 201, resp.text
+    assert (archive / f"{REPORT_ID}.json").exists()
+
+
+def test_explicit_archive_dir_argument_overrides_env(tmp_path, monkeypatch):
+    monkeypatch.setenv("SHOTLEDGER_ARCHIVE_DIR", str(tmp_path / "from-env"))
+    from shotledger.config import archive_dir_from_env, resolve_archive_dir
+    explicit = tmp_path / "from-arg"
+    assert resolve_archive_dir(explicit) == explicit
+    assert archive_dir_from_env() == tmp_path / "from-env"

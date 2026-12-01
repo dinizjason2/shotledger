@@ -1,0 +1,111 @@
+name: docker
+
+# Builds the ShotLedger image on every push to main and publishes it to ghcr.io,
+# so another host can just `docker pull` it. Tags:
+#   ghcr.io/<owner>/shotledger:latest      ← every push to main
+#   ghcr.io/<owner>/shotledger:<git-sha>   ← every push to main
+#   ghcr.io/<owner>/shotledger:v1.2.3      ← pushing a v* tag
+# plus the semver parts for v tags (:v1 and :v1.2), so a host can pin a minor.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*", "v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # GITHUB_TOKEN is what lets this workflow push to ghcr.io — no secret to create.
+  packages: write
+
+env:
+  IMAGE: ${{ github.repository }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: uv
+
+      - run: uv sync --frozen
+      - run: uv run --group dev pytest
+
+  build:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          # Built-in token; `packages: write` above is what authorises the push.
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Generates labels + the tag list (latest / sha / semver parts).
+      - name: Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ env.IMAGE }}
+          tags: |
+            type=ref,event=branch
+            type=ref,event=tag
+            type=sha,prefix={{branch}}-
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: ${{ github.event_name != 'pull_request' }}
+          # Load only so the smoke test below can run it; PRs push nothing.
+          load: ${{ github.event_name == 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: false
+
+      # Guards against an image that builds but cannot serve: /healthz must
+      # answer with no volume mounted, which is also how a fresh host starts up.
+      # A second build with plain buildx (no push, no provenance) mirrors what
+      # a self-hosted host would produce, so HEALTHCHECK survives there.
+      - name: Smoke test the image
+        if: github.event_name == 'pull_request'
+        run: |
+          docker buildx build -t shotledger:smoke --load --provenance=false .
+          docker run -d --name smoke -p 127.0.0.1:8321:8321 shotledger:smoke
+          ok=""
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8321/healthz; then ok=1; break; fi
+            sleep 2
+          done
+          # HEALTHCHECK is dropped unless the image is docker-format; fail loudly
+          # rather than ship an image Docker cannot monitor.
+          hc="$(docker inspect --format '{{if .Config.Healthcheck}}{{.Config.Healthcheck.Test}}{{else}}MISSING{{end}}' shotledger:smoke)"
+          echo "healthcheck: $hc"
+          status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' smoke)"
+          echo "health status: $status"
+          docker stop smoke >/dev/null
+          [ "${ok:-}" = "1" ] || { echo "healthz never came up"; exit 1; }
+          if [ "$hc" = "MISSING" ]; then echo "HEALTHCHECK stripped from image"; exit 1; fi
+          # The first check runs start_period after the container starts, so
+          # "starting" here is normal; a hard "unhealthy" is the thing to flag.
+          [ "$status" = "unhealthy" ] && { echo "container reported unhealthy"; exit 1; }
+          exit 0

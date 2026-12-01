@@ -51,6 +51,53 @@ def test_ingest_is_idempotent(tmp_path, sample_report):
     assert len(Store(tmp_path / "shotledger.db").load_shots()) == 40
 
 
+def test_ingest_archives_raw_json_to_archive_dir(tmp_path, sample_report):
+    archive = tmp_path / "vault"
+    ingest(f"https://web-dynamic-reports.trackmangolf.com/?r={REPORT_ID}",
+           data_dir=tmp_path, api_url=API, post=make_post(sample_report),
+           archive_dir=archive)
+    archived = archive / f"{REPORT_ID}.json"
+    assert archived.exists()
+    assert json.loads(archived.read_text()) == sample_report
+
+
+def test_ingest_creates_missing_archive_dir(tmp_path, sample_report):
+    archive = tmp_path / "nested" / "vault"
+    ingest(f"https://web-dynamic-reports.trackmangolf.com/?r={REPORT_ID}",
+           data_dir=tmp_path, api_url=API, post=make_post(sample_report),
+           archive_dir=archive)
+    assert (archive / f"{REPORT_ID}.json").exists()
+
+
+def test_ingest_without_archive_dir_writes_nothing_extra(tmp_path, sample_report):
+    ingest(f"https://web-dynamic-reports.trackmangolf.com/?r={REPORT_ID}",
+           data_dir=tmp_path, api_url=API, post=make_post(sample_report))
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["raw", "shotledger.db"]
+
+
+def test_unwritable_archive_dir_does_not_fail_ingest(tmp_path, sample_report, capsys):
+    # A filled-up NAS must not cost us the scrape: data_dir is the source of truth.
+    blocker = tmp_path / "blocked"
+    blocker.write_text("not a directory")
+    result = ingest(f"https://web-dynamic-reports.trackmangolf.com/?r={REPORT_ID}",
+                    data_dir=tmp_path, api_url=API, post=make_post(sample_report),
+                    archive_dir=blocker / "vault")
+    assert result.shot_count == 40
+    assert (tmp_path / "raw" / f"{REPORT_ID}.json").exists()
+    assert "could not archive" in capsys.readouterr().err.lower()
+
+
+def test_archive_dir_written_on_reingest(tmp_path, sample_report):
+    url = f"https://web-dynamic-reports.trackmangolf.com/?r={REPORT_ID}"
+    archive = tmp_path / "vault"
+    ingest(url, data_dir=tmp_path, api_url=API, post=make_post(sample_report),
+           archive_dir=archive)
+    (archive / f"{REPORT_ID}.json").unlink()
+    ingest(url, data_dir=tmp_path, api_url=API, post=make_post(sample_report),
+           archive_dir=archive)
+    assert (archive / f"{REPORT_ID}.json").exists()
+
+
 def test_ingest_bad_url_raises_before_network(tmp_path, sample_report):
     calls = []
     with pytest.raises(IngestError):

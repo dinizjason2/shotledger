@@ -3,4 +3,10 @@ __pycache__/
 *.pyc
 .pytest_cache/
 output/
-data/prefs.json
+
+# The database and raw report archive are the app's history, not source. They
+# live in a mounted volume (see docker-compose.yml); committing them would put
+# every range session in repo history. prefs.json was already ignored for the
+# same reason. NOTE: an earlier version of this repo tracked data/shotledger.db
+# and data/raw/ — those files are still in git history.
+data/

@@ -21,7 +21,11 @@ class ScrapeRequest(BaseModel):
 
 def create_app(data_dir: Path, ingest_fn=None) -> FastAPI:
     """Build the app. `ingest_fn(url) -> IngestResult` is injectable for tests;
-    defaults to the shared ingest flow against `data_dir`."""
+    defaults to the shared ingest flow against `data_dir`.
+
+    SHOTLEDGER_ARCHIVE_DIR, if set, additionally archives every scraped report's
+    raw JSON to that directory. A CLI `scrape --archive-dir` overrides it there.
+    """
     data_dir = Path(data_dir)
     if ingest_fn is None:
         from .ingest import ingest
@@ -31,6 +35,9 @@ def create_app(data_dir: Path, ingest_fn=None) -> FastAPI:
 
     app = FastAPI(title="ShotLedger", docs_url="/api/docs")
     app.state.data_dir = data_dir
+    # None unless SHOTLEDGER_ARCHIVE_DIR is set; scrape routes pass it to ingest.
+    from .config import archive_dir_from_env
+    app.state.archive_dir = archive_dir_from_env()
 
     def store() -> Store:
         return Store(data_dir / "shotledger.db")
@@ -93,7 +100,7 @@ def create_app(data_dir: Path, ingest_fn=None) -> FastAPI:
         if not url:
             raise HTTPException(400, "No URL provided.")
         try:
-            result: IngestResult = ingest_fn(url)
+            result: IngestResult = ingest_fn(url, archive_dir=app.state.archive_dir)
         except IngestError as exc:
             raise HTTPException(400, str(exc))
         return {"report_id": result.report_id, "shot_count": result.shot_count,

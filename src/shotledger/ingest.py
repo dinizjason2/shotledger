@@ -1,6 +1,7 @@
 """Shared scrape-and-store flow used by both the CLI and the web app."""
 
 import json
+import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -25,12 +26,16 @@ class IngestResult:
 
 
 def ingest(share_url: str, data_dir: Path, api_url: str | None = None,
-           post=None) -> IngestResult:
+           post=None, archive_dir: Path | None = None) -> IngestResult:
     """Fetch a share report and append it to the database.
 
     Nothing is written unless fetch + parse fully succeed, so a failed
     scrape leaves the database and raw archive untouched. Idempotent:
     re-ingesting a report updates the same rows.
+
+    `archive_dir` additionally writes the verbatim raw JSON outside `data_dir`,
+    for long-term storage on separate media. Failures there are reported on
+    stderr but never lose the scrape.
     """
     try:
         ref: ReportRef = parse_share_url(share_url)
@@ -50,7 +55,10 @@ def ingest(share_url: str, data_dir: Path, api_url: str | None = None,
     data_dir = Path(data_dir)
     raw_dir = data_dir / "raw"
     raw_dir.mkdir(parents=True, exist_ok=True)
-    (raw_dir / f"{ref.report_id}.json").write_text(json.dumps(payload))
+    raw_json = json.dumps(payload)
+    (raw_dir / f"{ref.report_id}.json").write_text(raw_json)
+    if archive_dir:
+        _archive(Path(archive_dir), ref.report_id, raw_json)
 
     store = Store(data_dir / "shotledger.db")
     store.upsert_report(
@@ -63,3 +71,15 @@ def ingest(share_url: str, data_dir: Path, api_url: str | None = None,
     return IngestResult(
         report_id=ref.report_id, shot_count=len(shots), session_date=session_date,
         clubs=sorted({s["club"] for s in shots}), url=share_url)
+
+
+def _archive(archive_dir: Path, report_id: str, raw_json: str) -> None:
+    """Copy raw JSON to long-term storage. Best-effort: the scrape is already
+    committed to data_dir, so an unreadable mount (full NAS, wrong permissions,
+    volume forgotten in a compose file) warns rather than fails."""
+    try:
+        archive_dir.mkdir(parents=True, exist_ok=True)
+        (archive_dir / f"{report_id}.json").write_text(raw_json)
+    except OSError as exc:
+        print(f"warning: could not archive report {report_id} to {archive_dir}: {exc}",
+              file=sys.stderr)
