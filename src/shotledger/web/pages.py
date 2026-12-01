@@ -134,8 +134,8 @@ def register_pages(app: FastAPI, store_fn, load_shots_fn):
 
     @app.get("/dispersion", response_class=HTMLResponse)
     def dispersion_page(request: Request):
-        from ..dispersion import (GLOSSARY, dispersion_history, dispersion_stats,
-                                 improvement, rolling)
+        from ..dispersion import (GLOSSARY, aim_zone, dispersion_history,
+                                  dispersion_stats, improvement, rolling)
         shots = load_shots_fn(request)
         if shots.empty:
             return templates.TemplateResponse(request, "empty.html.jinja", {"active": ""})
@@ -150,6 +150,7 @@ def register_pages(app: FastAPI, store_fn, load_shots_fn):
         bias_fig = figures.trend_lines(hist, "bias_abs", "Bias (yd)") if hist["session_date"].nunique() > 1 else None
         return templates.TemplateResponse(request, "dispersion.html.jinja", {
             "stats": stats.to_dict(orient="records"),
+            "aim": aim_zone(shots).to_dict(orient="records"),
             "club_names": club_names,
             "figures_by_club": figures_by_club,
             "lr_fig": lr_fig, "fb_fig": fb_fig, "bias_fig": bias_fig,

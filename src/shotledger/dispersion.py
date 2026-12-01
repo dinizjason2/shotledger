@@ -38,6 +38,18 @@ GLOSSARY = [
     ("Rolling window",
      "Each point averages the last N shots (default 20) instead of one session, so "
      "trends aren't distorted by small sample sizes."),
+    ("Aim point",
+     "Where to actually point the club: your center of pattern for that club. The "
+     "pin is where you want the ball to end up; the aim point is where your shots "
+     "start. They differ by your bias."),
+    ("68% / 95% circle",
+     "A circle around your aim point that catches about 68% (typical shots) or 95% "
+     "(nearly everything, including your misses) of shots with that club. Lay it "
+     "over the green: anywhere trouble sits inside the circle, don't throw darts there."),
+    ("Worst case from aim",
+     "|bias| + 2σ: the furthest a bad shot can realistically finish from where you "
+     "aimed. Keep hazards outside this radius from your aim point and even your "
+     "worst misses stay in play."),
 ]
 
 _MIN_ROBUST_SHOTS = 8
@@ -93,6 +105,39 @@ def dispersion_stats(shots: pd.DataFrame) -> pd.DataFrame:
     if shots.empty:
         return pd.DataFrame()
     rows = [{"club": club, **_club_stats(g)} for club, g in shots.groupby("club")]
+    df = pd.DataFrame(rows)
+    return df.sort_values("avg_carry_yd", ascending=False).reset_index(drop=True)
+
+
+def aim_zone(shots: pd.DataFrame) -> pd.DataFrame:
+    """One row per club: the 'lay this over the green' aiming guidance.
+
+    The pattern is an ellipse centered on your aim point (semi-axes = 1σ/2σ of
+    L/R and F/B spread). The headline circle radius uses the WIDER axis so the
+    single number never understates the risk; worst_case_from_aim_yd is how far
+    a 2σ miss can finish from where you aimed (|bias| + 2σ) — keep trouble
+    outside that and you're safe.
+    """
+    if shots.empty:
+        return pd.DataFrame()
+    rows = []
+    for club, g in shots.groupby("club"):
+        s = _club_stats(g)
+        lr = s["lr_sigma"] or 0.0
+        fb = s["fb_sigma"] or 0.0
+        wider = max(lr, fb)
+        rows.append({
+            "club": club,
+            "shots": s["shots"],
+            "aim_side_yd": s["middle_side"],
+            "aim_side_robust_yd": s["middle_side_robust"],
+            "avg_carry_yd": s["avg_carry_yd"],
+            "semi_x_68": _r(lr), "semi_y_68": _r(fb),
+            "semi_x_95": _r(2 * lr), "semi_y_95": _r(2 * fb),
+            "radius_68": _r(wider),
+            "radius_95": _r(2 * wider),
+            "worst_case_from_aim_yd": _r(abs(s["middle_side"]) + 2 * wider),
+        })
     df = pd.DataFrame(rows)
     return df.sort_values("avg_carry_yd", ascending=False).reset_index(drop=True)
 

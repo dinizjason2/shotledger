@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from shotledger.dispersion import (GLOSSARY, dispersion_history,
+from shotledger.dispersion import (GLOSSARY, aim_zone, dispersion_history,
                                    dispersion_stats, rolling)
 
 
@@ -92,3 +92,34 @@ def test_glossary_covers_key_terms():
     for key in ("sigma", "robust", "middle", "carry", "1σ".lower()):
         assert key in terms
     assert all(len(d.split()) > 5 for _, d in GLOSSARY)  # real definitions
+
+
+def test_aim_zone_circle_radius_uses_wider_axis():
+    sides = [3, -3, 2, -2, 1, -1, 4, -4, 0, 0]
+    carries = [150, 155, 145, 152, 148, 151, 149, 153, 147, 150]
+    zone = aim_zone(club_frame(sides=sides, carries=carries))
+    row = zone.iloc[0]
+    lr = pd.Series(sides).std()
+    fb = pd.Series(carries).std()
+    assert row["radius_95"] == pytest.approx(2 * max(lr, fb), abs=0.05)
+    assert row["radius_68"] == pytest.approx(max(lr, fb), abs=0.05)
+    assert row["aim_side_yd"] == pytest.approx(np.mean(sides), abs=0.01)
+
+
+def test_aim_zone_one_row_per_club_sorted_longest_first():
+    f7 = club_frame(club="7 Iron", sides=[1] * 10, carries=[150.0] * 10)
+    fw = club_frame(club="PW", sides=[-1] * 10, carries=[110.0] * 10)
+    zone = aim_zone(pd.concat([fw, f7]))
+    assert list(zone["club"]) == ["7 Iron", "PW"]
+
+
+def test_aim_zone_robust_center_and_worst_case():
+    # one huge shank should not move the robust aim point much
+    sides = [2, 1, 3, 0, 2, 4, -1, 2, 3, 30]
+    zone = aim_zone(club_frame(sides=sides))
+    row = zone.iloc[0]
+    assert row["aim_side_robust_yd"] == pytest.approx(16 / 9, abs=0.05)
+    assert row["aim_side_yd"] == pytest.approx(np.mean(sides), abs=0.01)
+    # worst-case radius from the *pin* (0) = |aim| + radius_95
+    assert row["worst_case_from_aim_yd"] == pytest.approx(
+        abs(row["aim_side_yd"]) + row["radius_95"], abs=0.05)

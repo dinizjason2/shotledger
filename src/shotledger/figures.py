@@ -103,49 +103,75 @@ def club_session_scatters(shots) -> dict:
 
 
 def dispersion_pattern(shots, club_name="") -> dict:
-    """Scatter with target line, center of pattern, and ±1σ / ±2σ boxes.
+    """Scatter with target line, center of pattern, and the aim-zone shapes.
 
-    x = side (yd, − left / + right), y = carry. Reads the club's dispersion
-    stats to draw the analytics overlay on top of the raw landing spots.
+    x = side (yd, − left / + right), y = carry. Draws the honest dispersion
+    ellipse (1σ solid, 2σ dashed, axes = L/R and F/B sigma) plus the headline
+    95% circle (radius = wider axis) — the "lay this over the green" tool.
     """
-    from .dispersion import _club_stats
+    import math
+
+    from .dispersion import _club_stats, aim_zone
     s = _club_stats(shots)
+    zone = aim_zone(shots)
     sides = [float(v) for v in shots["carry_side_yd"]]
     carries = [float(v) for v in shots["carry_yd"]]
     data = [{
-        "type": "scatter", "mode": "markers", "name": "shots",
+        "type": "scatter", "mode": "markers", "name": "shots", "showlegend": False,
         "x": sides, "y": carries,
-        "marker": {"size": 11, "opacity": 0.75, "color": "#c0392b"},
+        "marker": {"size": 11, "opacity": 0.6, "color": "#c0392b"},
         "hovertemplate": "%{y:.0f} yd carry, %{x:.1f} side<extra></extra>",
     }, {
-        "type": "scatter", "mode": "markers", "name": "middle",
+        "type": "scatter", "mode": "markers", "name": "middle", "showlegend": False,
         "x": [s["middle_side_robust"]], "y": [s["avg_carry_yd"]],
         "marker": {"size": 20, "symbol": "x", "color": "#000"},
-        "hovertemplate": "center of pattern<extra></extra>",
+        "hovertemplate": "center of pattern (aim here)<extra></extra>",
     }]
-    mid_s, lr, fb = s["middle_side_robust"], s["lr_sigma_robust"] or 0, s["fb_sigma_robust"] or 0
-    avg_c = s["avg_carry_yd"]
+    mid_s, avg_c = s["middle_side_robust"], s["avg_carry_yd"]
+    row = zone.iloc[0]
 
-    def box(sigma_mult, color, width, dash=None):
-        line = {"color": color, "width": width}
-        if dash:
-            line["dash"] = dash
-        return {"type": "rect", "x0": mid_s - lr * sigma_mult, "x1": mid_s + lr * sigma_mult,
-                "y0": avg_c - fb * sigma_mult, "y1": avg_c + fb * sigma_mult,
-                "line": line, "fillcolor": color if sigma_mult == 1 else "rgba(0,0,0,0)",
-                "opacity": 0.12 if sigma_mult == 1 else 1.0, "layer": "below"}
+    def ellipse(semi_x, semi_y, color, width, dash=None, opacity=1.0):
+        t = [i * math.pi / 36 for i in range(37)]
+        return {"type": "path",
+                "path": " ".join((("M" if i == 0 else "L")
+                                  + f"{mid_s + semi_x * math.cos(a)},{avg_c + semi_y * math.sin(a)}")
+                                 for i, a in enumerate(t)),
+                "line": {"color": color, "width": width, **({"dash": dash} if dash else {})},
+                "opacity": opacity}
+
+    circle_95 = {"type": "circle", "x0": mid_s, "x1": mid_s + row["radius_95"],
+                 "y0": avg_c, "y1": avg_c + row["radius_95"],
+                 "xref": "x", "yref": "y",
+                 "line": {"color": "#8e44ad", "width": 2},
+                 "fillcolor": "rgba(142,68,173,0.06)"}
+
+    # legend entries for the overlay shapes (shapes themselves have no legend)
+    legend = {"type": "scatter", "mode": "markers", "x": [None], "y": [None],
+              "showlegend": True, "hoverinfo": "skip"}
+    for name, color, sym in (("68% zone", "#2980b9", "line-ns-open"),
+                             ("95% zone", "#e67e22", "line-ns-open"),
+                             ("95% circle", "#8e44ad", "circle-open"),
+                             ("target line", "#333", "line-ns")):
+        data.append({**legend, "name": name,
+                     "marker": {"size": 12, "color": color, "symbol": sym}})
 
     layout = {
-        "height": 380, "margin": {"l": 55, "r": 15, "t": 45, "b": 45},
-        "title": {"text": f"{club_name}: typical miss {s['window_lo']} to {s['window_hi']} yd side",
+        "height": 420, "margin": {"l": 55, "r": 15, "t": 45, "b": 70},
+        "title": {"text": f"{club_name}: 95% circle r={row['radius_95']} yd",
                   "font": {"size": 13}, "x": 0.5, "xanchor": "center"},
-        "xaxis": {"title": "Side (yd)  − left / + right"},
+        # equal yards-per-pixel on both axes so the circle really looks round
+        "xaxis": {"title": "Side (yd)  − left / + right", "scaleanchor": "y",
+                  "scaleratio": 1},
         "yaxis": {"title": "Carry (yd)"},
-        "showlegend": False, "paper_bgcolor": "#fff",
+        "showlegend": True, "legend": {"orientation": "h", "yanchor": "top",
+                                       "y": -0.22, "font": {"size": 11}},
+        "paper_bgcolor": "#fff",
         "shapes": [
             {"type": "line", "x0": 0, "x1": 0, "y0": 0, "y1": 1, "yref": "paper",
              "line": {"color": "#333", "width": 1.5, "dash": "dot"}},
-            box(2, "#e67e22", 1.5, "dash"), box(1, "#2980b9", 1.5),
+            ellipse(row["semi_x_95"], row["semi_y_95"], "#e67e22", 1.5, "dash"),
+            ellipse(row["semi_x_68"], row["semi_y_68"], "#2980b9", 1.5),
+            circle_95,
         ],
     }
     return {"data": data, "layout": layout, "config": {"displaylogo": False}}

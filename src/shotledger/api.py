@@ -73,6 +73,11 @@ def create_app(data_dir: Path, ingest_fn=None) -> FastAPI:
         from .dispersion import dispersion_history
         return _records(dispersion_history(load_shots(request)))
 
+    @app.get("/api/dispersion/aim")
+    def api_dispersion_aim(request: Request):
+        from .dispersion import aim_zone
+        return _records(aim_zone(load_shots(request)))
+
     @app.get("/api/history")
     def api_history(request: Request):
         return _records(club_history(load_shots(request)))

@@ -46,10 +46,37 @@
   the band that catches ~68% of shots. Robust excludes your worst few misses.</p>
 </div>
 
+<div class="panel" style="overflow-x:auto">
+  <h2>Aim zone — the circle to lay over the green</h2>
+  <table>
+    <tr><th class="left">Club</th><th>Shots</th><th>Aim point (yd from target)</th>
+        <th>Aim point robust</th><th>Avg carry</th>
+        <th>68% circle radius</th><th>95% circle radius</th>
+        <th>Ellipse 95% (side × length)</th><th>Worst case from aim</th></tr>
+    {% for row in aim %}
+    <tr>
+      <td class="left">{{ row.club }}</td><td>{{ row.shots }}</td>
+      <td>{{ row.aim_side_yd }}</td><td>{{ row.aim_side_robust_yd }}</td>
+      <td>{{ row.avg_carry_yd }}</td>
+      <td>{{ row.radius_68 }} yd</td><td><b>{{ row.radius_95 }} yd</b></td>
+      <td>{{ row.semi_x_95 }} × {{ row.semi_y_95 }} yd</td>
+      <td>{{ row.worst_case_from_aim_yd }} yd</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p class="muted">How to use it on the course: pick your <b>aim point</b> (your pattern
+  center, not the pin), then imagine a circle of the <b>95% radius</b> around where that
+  aim lands. If water/bunker sits inside the circle, move your aim until the whole circle
+  misses it. <b>Worst case from aim</b> = how far a bad shot can finish from where you
+  pointed (|bias| + 2σ) — keep trouble outside that distance.</p>
+</div>
+
 <div class="panel">
   <h2>Where your shots actually land</h2>
-  <p class="muted">Solid dot line (vertical, x=0) = target. Blue box = ±1σ (68% of shots),
-  orange dashed = ±2σ (95%). X marks your center of pattern.</p>
+  <p class="muted">Dotted vertical line (x=0) = the target/aim line. Blue ellipse = 1σ
+  (68% of shots), orange dashed = 2σ ellipse (95%), purple circle = the headline 95%
+  circle from the table (radius = your wider axis, so it never understates risk).
+  X marks your center of pattern — aim there.</p>
   <div class="grid">
     {% for club in club_names %}<div id="disp-{{ loop.index }}"></div>{% endfor %}
   </div>

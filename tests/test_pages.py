@@ -147,3 +147,14 @@ def test_dispersion_page(loaded_client):
     assert "Robust" in resp.text
     # improvement summary present
     assert "improving" in resp.text.lower() or "steady" in resp.text.lower() or "more sessions" in resp.text.lower()
+
+
+def test_dispersion_page_shows_aim_zone(loaded_client):
+    resp = loaded_client.get("/dispersion")
+    assert resp.status_code == 200
+    assert "Aim zone" in resp.text
+    # headline radius columns exist
+    assert "95% circle radius" in resp.text
+    assert "68% circle radius" in resp.text
+    # ellipses are drawn on the landing charts
+    assert "ellipse" in resp.text or "circle" in resp.text.lower()

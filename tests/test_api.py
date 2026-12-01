@@ -112,6 +112,14 @@ def test_dispersion_endpoints(client):
     assert "session_date" in hist[0]
 
 
+def test_aim_zone_endpoint(client):
+    post_scrape(client)
+    rows = client.get("/api/dispersion/aim").json()
+    assert len(rows) == 4
+    assert {"club", "aim_side_yd", "radius_68", "radius_95",
+            "semi_x_95", "semi_y_95", "worst_case_from_aim_yd"} <= set(rows[0])
+
+
 def test_dispersion_bad_scope_400(client):
     assert client.get("/api/dispersion?scope=nope").status_code == 400
 
