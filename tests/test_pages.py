@@ -74,10 +74,44 @@ def test_trends_page(loaded_client):
 def test_shots_page_and_filters(loaded_client):
     resp = loaded_client.get("/shots")
     assert resp.status_code == 200
-    assert "118.5" in resp.text  # a carry value, rounded for display
+    assert "118.48" in resp.text  # a carry value, rounded for display
     filtered = loaded_client.get("/shots?club=7 Iron")
     assert filtered.status_code == 200
     assert filtered.text.count("7 Iron") >= 10
+
+
+def test_shots_page_column_picker(loaded_client):
+    resp = loaded_client.get("/shots")
+    assert resp.status_code == 200
+    # Club path is an extra: not in the default table, but offered in the picker
+    assert ">Club path (°)<" not in resp.text
+    assert "columns-toggle" in resp.text
+    assert 'value="club_path"' in resp.text
+    assert "Save" in resp.text
+
+
+def test_shots_page_extra_column_selected(loaded_client):
+    resp = loaded_client.get("/shots?cols=club_path,face_angle,carry_yd")
+    assert resp.status_code == 200
+    assert ">Club path (°)<" in resp.text
+    assert ">Face angle (°)<" in resp.text
+    assert ">Carry (yd)<" in resp.text
+    # an unselected extra stays out
+    assert ">Spin axis (°)<" not in resp.text
+
+
+def test_shots_page_remembers_saved_columns(loaded_client):
+    saved = loaded_client.get("/prefs")
+    assert saved.status_code == 200 and saved.json() == {}  # empty by default
+    resp = loaded_client.post("/prefs", json={"shot_columns": ["club_path", "carry_yd"]},
+                              headers={"origin": "http://testserver"})
+    assert resp.status_code == 200
+    page = loaded_client.get("/shots")
+    assert ">Club path (°)<" in page.text
+    # picker reflects the saved selection
+    assert 'value="club_path" checked' in page.text
+    # and an unsaved extra stays out
+    assert ">Spin axis (°)<" not in page.text
 
 
 def test_shots_csv_export(loaded_client):

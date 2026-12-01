@@ -30,6 +30,7 @@ def create_app(data_dir: Path, ingest_fn=None) -> FastAPI:
             return ingest(url, data_dir=data_dir, **kwargs)
 
     app = FastAPI(title="ShotLedger", docs_url="/api/docs")
+    app.state.data_dir = data_dir
 
     def store() -> Store:
         return Store(data_dir / "shotledger.db")

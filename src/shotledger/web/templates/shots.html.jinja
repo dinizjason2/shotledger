@@ -14,23 +14,39 @@
       <option value="latest" {{ 'selected' if scope == 'latest' }}>Latest session</option>
     </select>
     <input type="date" name="since" value="{{ since }}">
+    <input type="hidden" name="cols" value="{{ columns | join(',') }}">
     <button type="submit">Filter</button>
   </form>
+  <a href="#" onclick="togglePicker(); return false;">Columns</a>
   <a href="/shots.csv?{% if club_filter %}club={{ club_filter | urlencode }}&{% endif %}scope={{ scope }}{% if since %}&since={{ since }}{% endif %}">Download CSV</a>
 </div>
-<div class="panel">
+
+<div class="panel" id="columns-toggle" style="display:none">
+  <h2>Columns</h2>
+  <p class="muted">Tick the data you want in the list. Save remembers your choice.</p>
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:.25rem .8rem">
+    {% for key in all_columns %}
+    <label style="font-size:.85rem;display:flex;gap:.4rem;align-items:center">
+      <input type="checkbox" class="col-pick" value="{{ key }}" {{ 'checked' if key in selected }}>
+      {{ labels[key] }}
+    </label>
+    {% endfor %}
+  </div>
+  <div style="margin-top:.7rem;display:flex;gap:.6rem">
+    <button class="primary" onclick="saveColumns()">Save</button>
+    <button onclick="resetColumns()">Reset to defaults</button>
+  </div>
+  <span id="prefs-status" class="muted"></span>
+</div>
+
+<div class="panel" style="overflow-x:auto">
   <table id="shot-table">
     <thead>
-    <tr><th class="left">Date</th><th class="left">Club</th><th>Carry</th><th>Total</th><th>Side</th>
-        <th>Club mph</th><th>Spin</th><th>Launch °</th><th>Curve</th><th>F2P °</th><th>Attack °</th><th>Smash</th></tr>
+    <tr>{% for col in columns %}<th>{{ labels[col] }}</th>{% endfor %}</tr>
     </thead>
     <tbody>
     {% for s in shots %}
-      <tr><td class="left">{{ s.session_date }}</td><td class="left">{{ s.club }}</td>
-          <td>{{ s.carry_yd }}</td><td>{{ s.total_yd }}</td><td>{{ s.carry_side_yd }}</td>
-          <td>{{ s.club_speed_mph }}</td><td>{{ s.spin_rate_rpm }}</td><td>{{ s.launch_angle }}</td>
-          <td>{{ s.curve }}</td><td>{{ s.face_to_path }}</td><td>{{ s.attack_angle }}</td>
-          <td>{{ s.smash_factor }}</td></tr>
+      <tr>{% for col in columns %}<td {% if col in ('session_date','club','club_category','handedness','ball_type','report_id','shot_id') %}class="left"{% endif %}>{{ s[col] }}</td>{% endfor %}</tr>
     {% endfor %}
     </tbody>
   </table>
@@ -38,6 +54,31 @@
 {% endblock %}
 {% block plots %}
 <script>
+  const DEFAULT_COLUMNS = {{ default_columns | tojson }};
+  function togglePicker() {
+    const el = document.getElementById("columns-toggle");
+    el.style.display = el.style.display === "none" ? "block" : "none";
+  }
+  function chosen() {
+    return Array.from(document.querySelectorAll(".col-pick:checked")).map(c => c.value);
+  }
+  async function saveColumns() {
+    const resp = await fetch("/prefs", {
+      method: "POST",
+      headers: {"content-type": "application/json"},
+      body: JSON.stringify({shot_columns: chosen()}),
+    });
+    document.getElementById("prefs-status").textContent = resp.ok ? "Saved — reloading…" : "Save failed";
+    if (resp.ok) location.href = "/shots";
+  }
+  async function resetColumns() {
+    const resp = await fetch("/prefs", {
+      method: "POST",
+      headers: {"content-type": "application/json"},
+      body: JSON.stringify({shot_columns: DEFAULT_COLUMNS}),
+    });
+    if (resp.ok) location.href = "/shots";
+  }
   document.querySelectorAll("#shot-table th").forEach((th, idx) => {
     th.style.cursor = "pointer";
     th.addEventListener("click", () => sortTable(idx, th));

@@ -1,16 +1,41 @@
-"""Server-rendered dashboard pages (Jinja2) for the TrackMan app."""
+"""Server-rendered dashboard pages (Jinja2) for the ShotLedger app."""
 
+import json
 from pathlib import Path
 
 import pandas as pd
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 
 from .. import figures
+from ..columns import ALL_KEYS, DEFAULT_COLUMNS, LABELS, TEXT_COLUMNS, resolve_columns
 from ..stats import club_history, club_stats
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+
+
+def _cols_param(request: Request):
+    raw = request.query_params.get("cols")
+    return [c for c in raw.split(",") if c] if raw else None
+
+
+def _prefs_path(request: Request) -> Path:
+    return Path(request.app.state.data_dir) / "prefs.json"
+
+
+def _prefs(request: Request) -> dict:
+    path = _prefs_path(request)
+    if path.exists():
+        try:
+            return json.loads(path.read_text())
+        except (json.JSONDecodeError, OSError):
+            return {}
+    return {}
+
+
+def _save_prefs(request: Request, prefs: dict):
+    _prefs_path(request).write_text(json.dumps(prefs))
 
 
 def _scope_params(request: Request):
@@ -88,8 +113,14 @@ def register_pages(app: FastAPI, store_fn, load_shots_fn):
     def shots_page(request: Request):
         df = load_shots_fn(request)
         clubs = sorted(store_fn().load_shots()["club"].unique())
+        columns = resolve_columns(_cols_param(request), _prefs(request).get("shot_columns"))
         return templates.TemplateResponse(request, "shots.html.jinja", {
-            "shots": _display_shots(df),
+            "shots": _display_shots(df, columns),
+            "columns": columns,
+            "labels": LABELS,
+            "all_columns": ALL_KEYS,
+            "selected": columns,
+            "default_columns": DEFAULT_COLUMNS,
             "clubs": clubs,
             "club_filter": _scope_params(request)[2] or "",
             "scope": _scope_params(request)[0], "since": _scope_params(request)[1] or "",
@@ -104,6 +135,23 @@ def register_pages(app: FastAPI, store_fn, load_shots_fn):
     @app.get("/scrape", response_class=HTMLResponse)
     def scrape_page(request: Request):
         return templates.TemplateResponse(request, "scrape.html.jinja", {"active": "scrape"})
+
+    @app.get("/prefs")
+    def prefs_get(request: Request):
+        return _prefs(request)
+
+    @app.post("/prefs")
+    async def prefs_set(request: Request):
+        from ..api import _check_origin
+        _check_origin(request)
+        body = await request.json()
+        prefs = _prefs(request)
+        columns = body.get("shot_columns")
+        if columns is not None:
+            resolved = resolve_columns(columns, None)
+            prefs["shot_columns"] = resolved
+        _save_prefs(request, prefs)
+        return {"ok": True, "shot_columns": prefs.get("shot_columns")}
 
     @app.get("/report/{report_id}", response_class=HTMLResponse)
     def report_page(request: Request, report_id: str):
@@ -123,12 +171,15 @@ def register_pages(app: FastAPI, store_fn, load_shots_fn):
         })
 
 
-def _display_shots(df: pd.DataFrame):
-    cols = ["session_date", "club", "carry_yd", "total_yd", "carry_side_yd",
-            "club_speed_mph", "spin_rate_rpm", "launch_angle", "curve",
-            "face_to_path", "attack_angle", "smash_factor"]
-    out = df[cols].round(1)
-    return out.to_dict(orient="records")
+def _display_shots(df: pd.DataFrame, columns: list[str]):
+    if df.empty:
+        return []
+    out = df.copy()
+    for col in columns:
+        if col in TEXT_COLUMNS:
+            continue
+        out[col] = pd.to_numeric(out[col], errors="coerce").round(2)
+    return out[columns].to_dict(orient="records")
 
 
 def _date_range(shots: pd.DataFrame) -> str:
