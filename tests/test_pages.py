@@ -1,9 +1,9 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from trackman.api import create_app
-from trackman.store import Store
-from trackman.ingest import ingest
+from shotledger.api import create_app
+from shotledger.store import Store
+from shotledger.ingest import ingest
 from conftest import REPORT_ID
 
 SHARE_URL = f"https://web-dynamic-reports.trackmangolf.com/?r={REPORT_ID}"

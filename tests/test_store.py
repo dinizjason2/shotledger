@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from trackman.store import Store
+from shotledger.store import Store
 
 # minimal synthetic shot rows
 def shot(shot_id, club="7 Iron", date="2026-12-01", carry=150.0, side=0.0,
@@ -20,7 +20,7 @@ def shot(shot_id, club="7 Iron", date="2026-12-01", carry=150.0, side=0.0,
 
 @pytest.fixture
 def store(tmp_path):
-    return Store(tmp_path / "trackman.db")
+    return Store(tmp_path / "shotledger.db")
 
 
 def test_append_and_load_roundtrip(store):
@@ -92,7 +92,7 @@ def test_rebuild_from_raw_dir(tmp_path):
         "Groups": [],
     }
     (raw / "rep-x.json").write_text(json.dumps(payload))
-    store = Store(tmp_path / "trackman.db")
+    store = Store(tmp_path / "shotledger.db")
     count = store.rebuild_from_raw(raw)
     assert count == 1
     df = store.load_shots()

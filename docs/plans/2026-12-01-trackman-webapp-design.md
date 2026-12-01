@@ -1,7 +1,7 @@
 # TrackMan Web Dashboard — Design
 
 Date: 2026-12-01
-Companion to: 2026-12-01-trackman-scraper-design.md
+Companion to: 2026-12-01-shotledger-scraper-design.md
 
 ## Goal
 
@@ -17,7 +17,7 @@ parser, scraper) are reused untouched; aggregation logic is NOT duplicated — w
 numbers come from the same functions the CLI prints.
 
 ```
-src/trackman/
+src/shotledger/
   ingest.py     ingest(url, ...) -> IngestResult: parse URL -> fetch -> archive raw ->
                 parse shots -> one-transaction store (upsert report + shots)
                 (extracted from cli.scrape; CLI becomes a thin caller)

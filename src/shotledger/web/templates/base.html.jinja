@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}TrackMan Dashboard{% endblock %}</title>
+  <title>{% block title %}ShotLedger{% endblock %}</title>
   <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
   <style>
     :root { --ink: #1c2733; --muted: #66788a; --line: #dde5ec; --accent: #1f6fb2; --bg: #f4f7fa; }
@@ -39,7 +39,7 @@
 </head>
 <body>
 <header>
-  <span class="brand">⛳ TrackMan</span>
+  <span class="brand">⛳ ShotLedger</span>
   <a href="/" class="{{ 'active' if active == 'overview' }}">Overview</a>
   <a href="/trends" class="{{ 'active' if active == 'trends' }}">Trends</a>
   <a href="/shots" class="{{ 'active' if active == 'shots' }}">Shots</a>

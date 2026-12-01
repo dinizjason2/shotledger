@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from trackman.ingest import ingest, IngestError
+from shotledger.ingest import ingest, IngestError
 from conftest import REPORT_ID
 
 
@@ -35,10 +35,10 @@ def test_ingest_stores_report_and_shots(tmp_path, sample_report):
     assert set(result.clubs) == {"Pitching Wedge", "50 Wedge", "7 Iron", "8 Iron"}
     assert (tmp_path / "raw" / f"{REPORT_ID}.json").exists()
 
-    from trackman.store import Store
-    shots = Store(tmp_path / "trackman.db").load_shots()
+    from shotledger.store import Store
+    shots = Store(tmp_path / "shotledger.db").load_shots()
     assert len(shots) == 40
-    reports = Store(tmp_path / "trackman.db").list_reports()
+    reports = Store(tmp_path / "shotledger.db").list_reports()
     assert reports.iloc[0]["shot_count"] == 40
     assert reports.iloc[0]["ball_type"] == "Premium"
 
@@ -47,8 +47,8 @@ def test_ingest_is_idempotent(tmp_path, sample_report):
     url = f"https://web-dynamic-reports.trackmangolf.com/?r={REPORT_ID}"
     ingest(url, data_dir=tmp_path, api_url=API, post=make_post(sample_report))
     ingest(url, data_dir=tmp_path, api_url=API, post=make_post(sample_report))
-    from trackman.store import Store
-    assert len(Store(tmp_path / "trackman.db").load_shots()) == 40
+    from shotledger.store import Store
+    assert len(Store(tmp_path / "shotledger.db").load_shots()) == 40
 
 
 def test_ingest_bad_url_raises_before_network(tmp_path, sample_report):
@@ -65,7 +65,7 @@ def test_ingest_fetch_failure_writes_nothing(tmp_path, sample_report):
         ingest(f"https://web-dynamic-reports.trackmangolf.com/?r={REPORT_ID}",
                data_dir=tmp_path, api_url=API, post=make_post({}, status=404))
     assert not (tmp_path / "raw").exists() or not list((tmp_path / "raw").glob("*.json"))
-    db = tmp_path / "trackman.db"
+    db = tmp_path / "shotledger.db"
     if db.exists():  # store may create the schema, but no shots
-        from trackman.store import Store
+        from shotledger.store import Store
         assert Store(db).load_shots().empty

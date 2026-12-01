@@ -2,7 +2,7 @@ import copy
 
 import pytest
 
-from trackman.parser import parse_report
+from shotledger.parser import parse_report
 
 
 def test_parse_report_produces_one_row_per_shot(sample_report):

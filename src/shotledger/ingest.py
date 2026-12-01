@@ -52,7 +52,7 @@ def ingest(share_url: str, data_dir: Path, api_url: str | None = None,
     raw_dir.mkdir(parents=True, exist_ok=True)
     (raw_dir / f"{ref.report_id}.json").write_text(json.dumps(payload))
 
-    store = Store(data_dir / "trackman.db")
+    store = Store(data_dir / "shotledger.db")
     store.upsert_report(
         ref.report_id, url=share_url,
         fetched_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),

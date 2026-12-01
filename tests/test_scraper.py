@@ -1,7 +1,7 @@
 import pytest
 
-from trackman.scraper import fetch_report, ReportFetchError
-from trackman.urlutil import parse_share_url
+from shotledger.scraper import fetch_report, ReportFetchError
+from shotledger.urlutil import parse_share_url
 from conftest import SHARE_URL, REPORT_ID
 
 

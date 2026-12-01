@@ -20,7 +20,7 @@ uv sync
 ### Web dashboard (everything from the browser)
 
 ```bash
-uv run trackman serve        # → http://127.0.0.1:8321
+uv run shotledger serve        # → http://127.0.0.1:8321
 ```
 
 - **Overview** — club stats (longest/middle/shortest, left/right bias, dispersion),
@@ -36,22 +36,22 @@ Local-only by design: binds 127.0.0.1 and has no auth — don't expose it on you
 
 ```bash
 # 1. Scrape a report (paste the share URL TrackMan gave you). Idempotent.
-uv run trackman scrape "https://web-dynamic-reports.trackmangolf.com/?r=XXXX&nd_ballType=Premium&nd_altitude=0&nd_temperature=25..."
+uv run shotledger scrape "https://web-dynamic-reports.trackmangolf.com/?r=XXXX&nd_ballType=Premium&nd_altitude=0&nd_temperature=25..."
 
 # 2. See what's stored
-uv run trackman list
+uv run shotledger list
 
 # 3. Analyze — stats table + charts + CSVs into output/<date>/
-uv run trackman analyze                 # all stored shots
-uv run trackman analyze --scope latest  # just your newest session
-uv run trackman analyze --since 90d     # window (or --since 2026-10-01)
-uv run trackman analyze --club "7 Iron"
+uv run shotledger analyze                 # all stored shots
+uv run shotledger analyze --scope latest  # just your newest session
+uv run shotledger analyze --since 90d     # window (or --since 2026-10-01)
+uv run shotledger analyze --club "7 Iron"
 
 # 4. Trends across sessions (fills in as you scrape more reports)
-uv run trackman trends
+uv run shotledger trends
 
 # 5. Rebuild the database from archived raw JSON if it ever gets corrupted
-uv run trackman rebuild
+uv run shotledger rebuild
 ```
 
 ## What you get
@@ -66,7 +66,7 @@ metric), `club_stats.csv`, `club_history.csv`.
 ## Data layout
 
 - `data/raw/<report-id>.json` — verbatim API responses (source of truth)
-- `data/trackman.db` — SQLite: `reports` + `shots` tables, append per scrape
+- `data/shotledger.db` — SQLite: `reports` + `shots` tables, append per scrape
 - `output/<run>/` — charts and CSVs (gitignored)
 
 All values are converted to **yards / mph** (TrackMan's API serves metric). Side
@@ -87,4 +87,8 @@ the reports API using a captured real report (`tests/fixtures/sample_report.json
 - Normalization params (`nd_ballType`, `nd_altitude`, `nd_temperature`) are read from
   the URL and sent to the API, and stored per report for apples-to-apples comparisons.
 - Distances are auto-detected as metres or millimetres (TrackMan changed units between
-  releases) via magnitude heuristics in `trackman/units.py`.
+  releases) via magnitude heuristics in `src/shotledger/units.py`.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

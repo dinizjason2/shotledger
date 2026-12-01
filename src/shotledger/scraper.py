@@ -40,7 +40,7 @@ def fetch_report(ref: ReportRef, post=None, api_url: str | None = None, timeout:
     headers = {
         "origin": "https://web-dynamic-reports.trackmangolf.com",
         "referer": "https://web-dynamic-reports.trackmangolf.com/",
-        "user-agent": "trackman-cli/0.1",
+        "user-agent": "shotledger/0.1",
     }
     try:
         resp = post(api_url, json=body, timeout=timeout, headers=headers)
@@ -61,4 +61,4 @@ def fetch_report(ref: ReportRef, post=None, api_url: str | None = None, timeout:
 
 def _api_url_from_env() -> str:
     import os
-    return os.environ.get("TRACKMAN_API_URL", DEFAULT_API_URL)
+    return os.environ.get("SHOTLEDGER_API_URL", DEFAULT_API_URL)

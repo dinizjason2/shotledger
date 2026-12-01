@@ -1,8 +1,8 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from trackman.api import create_app
-from trackman.store import Store
+from shotledger.api import create_app
+from shotledger.store import Store
 from conftest import REPORT_ID
 
 SHARE_URL = (f"https://web-dynamic-reports.trackmangolf.com/?r={REPORT_ID}"
@@ -25,7 +25,7 @@ def make_post(payload, status=200):
 @pytest.fixture
 def client(tmp_path, sample_report):
     def ingest_fn(url, **kwargs):
-        from trackman.ingest import ingest
+        from shotledger.ingest import ingest
         return ingest(url, data_dir=tmp_path, api_url="http://mock.local/getreport",
                       post=make_post(sample_report))
 
@@ -55,7 +55,7 @@ def test_scrape_endpoint_bad_url_400(client):
 
 def test_scrape_endpoint_expired_report_400(tmp_path):
     def failing_ingest(url, **kwargs):
-        from trackman.ingest import IngestError
+        from shotledger.ingest import IngestError
         raise IngestError("The report link may have expired.")
     app = create_app(data_dir=tmp_path, ingest_fn=failing_ingest)
     resp = TestClient(app).post("/api/reports", json={"url": SHARE_URL},

@@ -26,7 +26,7 @@ millimetres — handled by magnitude heuristic), speeds in m/s.
 
 ## Architecture
 
-Python 3.11+, uv-managed, CLI (`trackman`) built with click.
+Python 3.11+, uv-managed, CLI (`shotledger`) built with click.
 
 - `urlutil.py` — parse share URL → report id + normalization params
 - `scraper.py` — POST to reports API (post function injectable for tests)
@@ -42,7 +42,7 @@ Python 3.11+, uv-managed, CLI (`trackman`) built with click.
 ## Storage
 
 - `data/raw/<report-id>.json` verbatim API payloads — append-only source of truth
-- `data/trackman.db` — derived; always rebuildable via `trackman rebuild`
+- `data/shotledger.db` — derived; always rebuildable via `shotledger rebuild`
 - `output/<run>/` — charts + CSVs (gitignored)
 
 Growing-database model: each scrape appends; shot rows carry `report_id` and

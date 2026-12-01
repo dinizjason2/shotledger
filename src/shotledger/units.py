@@ -1,4 +1,4 @@
-"""Unit conversions for TrackMan data (API returns metric units)."""
+"""Unit conversions for TrackMan report data (API returns metric units)."""
 
 M_TO_YD = 1.0 / 0.9144
 MPS_TO_MPH = 2.2369362920544

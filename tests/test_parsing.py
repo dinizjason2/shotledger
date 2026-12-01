@@ -1,7 +1,7 @@
 import pytest
 
-from trackman.units import mps_to_mph, m_to_yd
-from trackman.urlutil import parse_share_url, ReportRef
+from shotledger.units import mps_to_mph, m_to_yd
+from shotledger.urlutil import parse_share_url, ReportRef
 from conftest import SHARE_URL
 
 

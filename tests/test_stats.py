@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from trackman.stats import club_stats, club_history
+from shotledger.stats import club_stats, club_history
 
 
 def frames():

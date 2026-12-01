@@ -29,10 +29,10 @@ def create_app(data_dir: Path, ingest_fn=None) -> FastAPI:
         def ingest_fn(url, **kwargs):
             return ingest(url, data_dir=data_dir, **kwargs)
 
-    app = FastAPI(title="TrackMan Dashboard", docs_url="/api/docs")
+    app = FastAPI(title="ShotLedger", docs_url="/api/docs")
 
     def store() -> Store:
-        return Store(data_dir / "trackman.db")
+        return Store(data_dir / "shotledger.db")
 
     def load_shots(request: Request) -> pd.DataFrame:
         scope = request.query_params.get("scope", "all")

@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 from click.testing import CliRunner
 
-from trackman.cli import main
+from shotledger.cli import main
 from conftest import FIXTURE, REPORT_ID
 
 API_PORT = 8765
@@ -45,7 +45,7 @@ def api_server():
 
 @pytest.fixture
 def runner(tmp_path, monkeypatch, api_server):
-    monkeypatch.setenv("TRACKMAN_API_URL", API_URL)
+    monkeypatch.setenv("SHOTLEDGER_API_URL", API_URL)
     monkeypatch.chdir(tmp_path)
     data_dir = tmp_path / "data"
     output_dir = tmp_path / "output"
@@ -132,7 +132,7 @@ def test_trends_end_to_end(runner):
 
 def test_rebuild_from_raw(runner):
     runner.invoke("scrape", SHARE_URL_LOCAL)
-    (runner.data_dir / "trackman.db").unlink()
+    (runner.data_dir / "shotledger.db").unlink()
     result = runner.invoke("rebuild")
     assert result.exit_code == 0, result.output
     result = runner.invoke("analyze", "--csv-only")

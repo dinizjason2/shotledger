@@ -12,7 +12,7 @@ from .store import Store
 
 
 def _default_data_dir() -> Path:
-    return Path(os.environ.get("TRACKMAN_DATA_DIR", Path.cwd() / "data"))
+    return Path(os.environ.get("SHOTLEDGER_DATA_DIR", Path.cwd() / "data"))
 
 
 def _default_output_dir() -> Path:
@@ -26,7 +26,7 @@ def _default_output_dir() -> Path:
               help="Where charts and CSVs are written (default ./output).")
 @click.pass_context
 def main(ctx, data_dir, output_dir):
-    """TrackMan range-report scraper and golf-shot analyzer."""
+    """ShotLedger: scrape TrackMan share reports into a growing shot database and analyze it."""
     ctx.obj = {
         "data_dir": data_dir or _default_data_dir(),
         "output_dir": output_dir or _default_output_dir(),
@@ -48,17 +48,17 @@ def scrape(ctx, share_url, api_url):
     click.echo(f"Stored {result.shot_count} shots from {result.session_date or 'unknown date'} "
                f"across {len(result.clubs)} club groups: {', '.join(result.clubs)}")
     click.echo(f"Report {result.report_id}")
-    click.echo(f"Database: {ctx.obj['data_dir'] / 'trackman.db'}")
+    click.echo(f"Database: {ctx.obj['data_dir'] / 'shotledger.db'}")
 
 
 @main.command("list")
 @click.pass_context
 def list_reports(ctx):
     """Show stored reports, newest session first."""
-    store = Store(ctx.obj["data_dir"] / "trackman.db")
+    store = Store(ctx.obj["data_dir"] / "shotledger.db")
     reports = store.list_reports()
     if reports.empty:
-        click.echo("No reports stored yet. Run: trackman scrape <share-url>")
+        click.echo("No reports stored yet. Run: shotledger scrape <share-url>")
         return
     reports = reports.sort_values("session_date", ascending=False)
     click.echo(reports[["session_date", "report_id", "shot_count", "ball_type"]]
@@ -76,7 +76,7 @@ def list_reports(ctx):
 @click.pass_context
 def analyze(ctx, scope, since, club, csv_only, out_subdir):
     """Per-club distance and dispersion stats, charts, and CSVs."""
-    store = Store(ctx.obj["data_dir"] / "trackman.db")
+    store = Store(ctx.obj["data_dir"] / "shotledger.db")
     if since and scope == "latest":
         raise click.ClickException("Use either --latest or --since, not both.")
     try:
@@ -109,7 +109,7 @@ def analyze(ctx, scope, since, club, csv_only, out_subdir):
 @click.pass_context
 def trends(ctx, since, club, out_subdir):
     """How distance and dispersion are changing across sessions."""
-    store = Store(ctx.obj["data_dir"] / "trackman.db")
+    store = Store(ctx.obj["data_dir"] / "shotledger.db")
     try:
         shots = store.load_shots(scope="since" if since else "all", since=since, club=club)
     except ValueError as exc:
@@ -139,7 +139,7 @@ def rebuild(ctx):
     raw_dir = data_dir / "raw"
     if not raw_dir.exists():
         raise click.ClickException(f"No raw reports found in {raw_dir}")
-    store = Store(data_dir / "trackman.db")
+    store = Store(data_dir / "shotledger.db")
     count = store.rebuild_from_raw(raw_dir)
     click.echo(f"Rebuilt database from {raw_dir}: {count} shots.")
 
@@ -155,10 +155,10 @@ def serve(ctx, host, port, reload):
     import uvicorn
     if reload:
         # uvicorn's reloader needs an import string, not an app instance
-        uvicorn.run("trackman.web_app:app", host=host, port=port, reload=True)
+        uvicorn.run("shotledger.web_app:app", host=host, port=port, reload=True)
         return
     from .api import create_app
-    click.echo(f"TrackMan dashboard on http://{host}:{port} (data: {ctx.obj['data_dir']})")
+    click.echo(f"ShotLedger dashboard on http://{host}:{port} (data: {ctx.obj['data_dir']})")
     uvicorn.run(create_app(ctx.obj["data_dir"]), host=host, port=port, log_level="warning")
 
 
