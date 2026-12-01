@@ -1,0 +1,72 @@
+# TrackMan Shot Database
+
+Scrapes TrackMan **share-report** URLs (the `web-dynamic-reports.trackmangolf.com/?r=...`
+links) into a growing local SQLite database of your shots, then produces distance /
+dispersion stats, charts, and CSVs — including trends across all your range sessions.
+
+No login and no browser scraping: the report page is a React app that pulls full shot
+JSON from `https://golf-player-activities.trackmangolf.com/api/reports/getreport`, and
+this tool calls that API directly with the report id from your share link.
+
+## Setup
+
+```bash
+uv sync
+```
+
+## Usage
+
+```bash
+# 1. Scrape a report (paste the share URL TrackMan gave you). Idempotent.
+uv run trackman scrape "https://web-dynamic-reports.trackmangolf.com/?r=XXXX&nd_ballType=Premium&nd_altitude=0&nd_temperature=25..."
+
+# 2. See what's stored
+uv run trackman list
+
+# 3. Analyze — stats table + charts + CSVs into output/<date>/
+uv run trackman analyze                 # all stored shots
+uv run trackman analyze --scope latest  # just your newest session
+uv run trackman analyze --since 90d     # window (or --since 2026-10-01)
+uv run trackman analyze --club "7 Iron"
+
+# 4. Trends across sessions (fills in as you scrape more reports)
+uv run trackman trends
+
+# 5. Rebuild the database from archived raw JSON if it ever gets corrupted
+uv run trackman rebuild
+```
+
+## What you get
+
+Per club: shots, longest / avg / middle (median) / middle-60% / shortest carry, left/right
+bias (`avg_side`, trimmed mean so a shank can't skew it), dispersion size (`side_stdev`),
+and push/pull counts. Charts: `distances.png` (box + strip per club), `dispersion.png`
+(landing scatter, − left / + right of target), `carry_trend.png` and
+`dispersion_trend.png` (session-over-session). CSVs: `shots.csv` (every shot, every
+metric), `club_stats.csv`, `club_history.csv`.
+
+## Data layout
+
+- `data/raw/<report-id>.json` — verbatim API responses (source of truth)
+- `data/trackman.db` — SQLite: `reports` + `shots` tables, append per scrape
+- `output/<run>/` — charts and CSVs (gitignored)
+
+All values are converted to **yards / mph** (TrackMan's API serves metric). Side
+signs follow TrackMan: negative = left, positive = right (for a right-handed player).
+
+## Tests
+
+```bash
+uv run pytest
+```
+
+The suite includes an end-to-end test that runs the real CLI against a local mock of
+the reports API using a captured real report (`tests/fixtures/sample_report.json`).
+
+## Notes
+
+- Share links can expire; raw JSON is archived on scrape, so already-collected data is safe.
+- Normalization params (`nd_ballType`, `nd_altitude`, `nd_temperature`) are read from
+  the URL and sent to the API, and stored per report for apples-to-apples comparisons.
+- Distances are auto-detected as metres or millimetres (TrackMan changed units between
+  releases) via magnitude heuristics in `trackman/units.py`.

@@ -1,0 +1,60 @@
+import copy
+
+import pytest
+
+from trackman.parser import parse_report
+
+
+def test_parse_report_produces_one_row_per_shot(sample_report):
+    shots = parse_report(sample_report, ball_type="Premium", altitude=0.0, temperature=25.0)
+    assert len(shots) == 40  # 4 clubs x 10 shots
+
+
+def test_shot_row_fields_and_unit_conversions(sample_report):
+    shots = parse_report(sample_report, ball_type="Premium", altitude=0.0, temperature=25.0)
+    pw = [s for s in shots if s["club"] == "Pitching Wedge"]
+    assert len(pw) == 10
+    s = next(s for s in pw if s["shot_id"] == "88edef92-702c-4d1e-8cfe-1b94f91fd809")
+    assert s["report_id"] == "00000000-0000-4000-8000-000000000000"
+    assert s["session_date"] == "2026-12-01"
+    assert s["shot_time"].startswith("2026-12-01T16:41:46")
+    assert s["carry_yd"] == pytest.approx(118.481, abs=0.001)
+    assert s["total_yd"] == pytest.approx(123.101, abs=0.001)
+    assert s["carry_side_yd"] == pytest.approx(-10.571, abs=0.001)
+    assert s["total_side_yd"] == pytest.approx(-11.749, abs=0.001)
+    assert s["club_speed_mph"] == pytest.approx(72.591, abs=0.001)
+    assert s["spin_rate_rpm"] == pytest.approx(6417.7, abs=0.05)
+    assert s["launch_angle"] == pytest.approx(23.83, abs=0.001)
+    assert s["dynamic_loft"] == pytest.approx(30.77, abs=0.001)
+    assert s["face_angle"] == pytest.approx(-3.12, abs=0.001)
+    assert s["club_path"] == pytest.approx(3.31, abs=0.001)
+    assert s["face_to_path"] == pytest.approx(-6.43, abs=0.001)
+    assert s["attack_angle"] == pytest.approx(-2.97, abs=0.001)
+    assert s["smash_factor"] == pytest.approx(1.264, abs=0.001)
+    assert s["hang_time_s"] == pytest.approx(5.07, abs=0.001)
+    assert s["impact_height"] == pytest.approx(-0.00809, abs=1e-5)
+    assert s["impact_offset"] == pytest.approx(0.00111, abs=1e-5)
+    assert s["ball_type"] == "Premium"
+    assert s["facility"] == "Fixture Golf Club"
+
+
+def test_parse_report_keeps_all_clubs_with_names_normalized(sample_report):
+    shots = parse_report(sample_report, ball_type=None, altitude=None, temperature=None)
+    clubs = {s["club"] for s in shots}
+    assert clubs == {"Pitching Wedge", "50 Wedge", "7 Iron", "8 Iron"}
+
+
+def test_parse_report_skips_hidden_shots(sample_report):
+    report = copy.deepcopy(sample_report)
+    hidden = report["StrokeGroups"][0]["Strokes"][0]["Id"]
+    report["Settings"]["HiddenShots"] = [hidden]
+    shots = parse_report(report, ball_type=None, altitude=None, temperature=None)
+    assert len(shots) == 39
+    assert hidden not in {s["shot_id"] for s in shots}
+
+
+def test_parse_report_survives_shot_without_measurement(sample_report):
+    report = copy.deepcopy(sample_report)
+    del report["StrokeGroups"][0]["Strokes"][1]["Measurement"]
+    shots = parse_report(report, ball_type=None, altitude=None, temperature=None)
+    assert len(shots) == 39

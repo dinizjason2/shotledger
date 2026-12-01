@@ -1,0 +1,57 @@
+"""Aggregations over shot data: per-club distance/dispersion and history."""
+
+import numpy as np
+import pandas as pd
+
+
+def club_stats(shots: pd.DataFrame) -> pd.DataFrame:
+    """One row per club: distance distribution and left/right dispersion."""
+    if shots.empty:
+        return pd.DataFrame(columns=[
+            "club", "shots", "longest", "avg", "middle", "middle_60", "shortest",
+            "avg_side", "side_stdev", "left", "right"])
+
+    grouped = shots.groupby("club")
+    stats = grouped.agg(
+        shots=("carry_yd", "size"),
+        longest=("carry_yd", "max"),
+        avg=("carry_yd", "mean"),
+        middle=("carry_yd", "median"),
+        shortest=("carry_yd", "min"),
+        side_stdev=("carry_side_yd", lambda s: s.std(ddof=1) if len(s) > 1 else 0.0),
+        left=("carry_side_yd", lambda s: int((s < 0).sum())),
+        right=("carry_side_yd", lambda s: int((s > 0).sum())),
+    )
+    stats["middle_60"] = grouped["carry_yd"].apply(lambda s: _trimmed_mean(s, 0.2))
+    # trimmed mean: a lone shank shouldn't skew the left/right bias estimate
+    stats["avg_side"] = grouped["carry_side_yd"].apply(lambda s: _trimmed_mean(s, 0.2))
+    stats = stats.reset_index().sort_values("avg", ascending=False)
+    numeric = ["longest", "avg", "middle", "middle_60", "shortest", "avg_side", "side_stdev"]
+    stats[numeric] = stats[numeric].round(1)
+    return stats
+
+
+def _trimmed_mean(values, proportion: float) -> float:
+    """Mean of the middle (1 - 2*proportion) of the distribution."""
+    arr = np.sort(np.asarray(values, dtype=float))
+    if arr.size == 0:
+        return float("nan")
+    k = int(np.floor(arr.size * proportion))
+    trimmed = arr[k: arr.size - k] if arr.size - 2 * k >= 1 else arr
+    return float(trimmed.mean())
+
+
+def club_history(shots: pd.DataFrame) -> pd.DataFrame:
+    """One row per club per session: how the numbers move over time."""
+    if shots.empty:
+        return pd.DataFrame(columns=[
+            "club", "session_date", "shots", "avg_carry", "avg_side", "side_stdev"])
+    hist = shots.groupby(["club", "session_date"]).agg(
+        shots=("carry_yd", "size"),
+        avg_carry=("carry_yd", "mean"),
+        avg_side=("carry_side_yd", "mean"),
+        side_stdev=("carry_side_yd", lambda s: s.std(ddof=1) if len(s) > 1 else 0.0),
+    ).reset_index()
+    for col in ("avg_carry", "avg_side", "side_stdev"):
+        hist[col] = hist[col].round(1)
+    return hist.sort_values(["club", "session_date"])
