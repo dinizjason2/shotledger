@@ -31,7 +31,9 @@ jobs:
       # setup-uv provisions Python and caches the uv store in one step.
       # NB: do NOT add `cache: uv` to an actions/setup-python step — that action
       # only accepts pip/pipenv/poetry and hard-fails the job on anything else.
-      - uses: astral-sh/setup-uv@v10
+      # NB: setup-uv publishes point tags only (v10.4.1), unlike the other actions
+      # here; there is no floating `v10` tag to resolve to.
+      - uses: astral-sh/setup-uv@v10.4.1
         with:
           python-version: "3.12"
           enable-cache: true
