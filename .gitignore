@@ -7,6 +7,7 @@ output/
 # The database and raw report archive are the app's history, not source. They
 # live in a mounted volume (see docker-compose.yml); committing them would put
 # every range session in repo history. prefs.json was already ignored for the
-# same reason. NOTE: an earlier version of this repo tracked data/shotledger.db
-# and data/raw/ — those files are still in git history.
+# same reason. An earlier version of this repo did track data/shotledger.db and
+# data/raw/; that history was rewritten away, so a fresh clone never has it and
+# you just scrape the reports again to rebuild it.
 data/

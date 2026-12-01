@@ -85,6 +85,12 @@ def create_app(data_dir: Path, ingest_fn=None) -> FastAPI:
         from .dispersion import aim_zone
         return _records(aim_zone(load_shots(request)))
 
+    @app.get("/api/dispersion/window")
+    def api_dispersion_window(request: Request):
+        """The yard box each club actually covers, from the real shot extremes."""
+        from .dispersion import aim_window
+        return _records(aim_window(load_shots(request)))
+
     @app.get("/api/history")
     def api_history(request: Request):
         return _records(club_history(load_shots(request)))

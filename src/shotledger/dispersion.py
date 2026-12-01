@@ -47,9 +47,33 @@ GLOSSARY = [
      "(nearly everything, including your misses) of shots with that club. Lay it "
      "over the green: anywhere trouble sits inside the circle, don't throw darts there."),
     ("Worst case from aim",
-     "|bias| + 2σ: the furthest a bad shot can realistically finish from where you "
-     "aimed. Keep hazards outside this radius from your aim point and even your "
-     "worst misses stay in play."),
+     "2σ: the furthest a bad shot can realistically finish from where you aimed. "
+     "Keep hazards outside this radius from your aim point and even your worst "
+     "misses stay in play."),
+    ("Worst case from target",
+     "|bias| + 2σ: the same bad shot measured from the target line instead of from "
+     "where you aimed. With a side bias these differ — if you aim at the pin and "
+     "your pattern leans right, this is the number that says whether the bunker "
+     "right of the green is in play."),
+    ("Aim window",
+     "The rectangular yard box your club has actually covered: bounded by your "
+     "most-left, most-right, shortest and longest shots with that club. Unlike the "
+     "sigma bands it makes no distribution assumption — it is exactly what you hit. "
+     "Aim at the centre of the box and the whole box is your acceptable result."),
+    ("Window vs 95% ellipse",
+     "The window is what you have really hit; the 95% ellipse is what a normal "
+     "distribution predicts you would hit. If the window is much bigger than the "
+     "ellipse, one bad shot is stretching it (check the robust window). If the "
+     "ellipse is bigger, your sample is small or your misses are clustered tightly "
+     "with a long tail."),
+    ("How the window changes as you add shots",
+     "A window is made of extremes, so it only ever grows as you scrape more — the "
+     "11th session cannot make your 10-session box smaller. Early on it is a thin "
+     "rectangle because the corners are set by a handful of shots; as samples build "
+     "the corners you never hit stay empty and the real shape becomes the oval the "
+     "ellipses describe. That is expected, not drift. Read the window as the simple "
+     "'what must my aim clear' box and the 2σ ellipse as the settled shape — they "
+     "should converge, and the robust window tells you which one is lying."),
 ]
 
 _MIN_ROBUST_SHOTS = 8
@@ -136,10 +160,59 @@ def aim_zone(shots: pd.DataFrame) -> pd.DataFrame:
             "semi_x_95": _r(2 * lr), "semi_y_95": _r(2 * fb),
             "radius_68": _r(wider),
             "radius_95": _r(2 * wider),
-            "worst_case_from_aim_yd": _r(abs(s["middle_side"]) + 2 * wider),
+            # Measured from the aim point, as the glossary promises.
+            "worst_case_from_aim_yd": _r(2 * wider),
+            # Measured from the target line: the widest any miss can reach across
+            # the pin, which is what you check against a hazard guarding the green.
+            "worst_case_from_target_yd": _r(abs(s["middle_side"]) + 2 * wider),
         })
     df = pd.DataFrame(rows)
     return df.sort_values("avg_carry_yd", ascending=False).reset_index(drop=True)
+
+
+def aim_window(shots: pd.DataFrame) -> pd.DataFrame:
+    """One row per club: the rectangular yard box your club actually covers.
+
+    Bounded by your real extremes — most-left / most-right / shortest / longest —
+    rather than a sigma model, so it answers "what box am I really playing out of?"
+    The `robust_*` edges exclude your worst few shots so a single shank doesn't
+    make the box you aim from look twice as big as it is. Aim at the centre.
+    """
+    if shots.empty:
+        return pd.DataFrame()
+    rows = []
+    for club, g in shots.groupby("club"):
+        sides = g["carry_side_yd"].to_numpy(dtype=float)
+        carries = g["carry_yd"].to_numpy(dtype=float)
+        keep_s = _robust_mask(sides, float(np.median(sides)))
+        keep_c = _robust_mask(carries, float(np.median(carries)))
+        left, right = float(sides.min()), float(sides.max())
+        short, long = float(carries.min()), float(carries.max())
+        r_left, r_right = float(sides[keep_s].min()), float(sides[keep_s].max())
+        r_short, r_long = float(carries[keep_c].min()), float(carries[keep_c].max())
+        rows.append({
+            "club": club,
+            "shots": int(len(sides)),
+            "shots_used_robust": int(min(keep_s.sum(), keep_c.sum())),
+            "side_left_yd": _r(left),
+            "side_right_yd": _r(right),
+            "carry_short_yd": _r(short),
+            "carry_long_yd": _r(long),
+            "width_yd": _r(right - left),
+            "depth_yd": _r(long - short),
+            "aim_side_yd": _r((left + right) / 2),
+            "aim_carry_yd": _r((short + long) / 2),
+            "robust_side_left_yd": _r(r_left),
+            "robust_side_right_yd": _r(r_right),
+            "robust_carry_short_yd": _r(r_short),
+            "robust_carry_long_yd": _r(r_long),
+            "robust_width_yd": _r(r_right - r_left),
+            "robust_depth_yd": _r(r_long - r_short),
+            "robust_aim_side_yd": _r((r_left + r_right) / 2),
+            "robust_aim_carry_yd": _r((r_short + r_long) / 2),
+        })
+    df = pd.DataFrame(rows)
+    return df.sort_values("aim_carry_yd", ascending=False).reset_index(drop=True)
 
 
 def dispersion_history(shots: pd.DataFrame) -> pd.DataFrame:

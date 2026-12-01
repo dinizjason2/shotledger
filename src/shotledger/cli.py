@@ -180,7 +180,7 @@ def serve(ctx, host, port, reload):
 @click.pass_context
 def dispersion(ctx, scope, since, club):
     """Left/right, front/back and center-of-pattern dispersion + improvement."""
-    from .dispersion import (GLOSSARY, aim_zone, dispersion_history,
+    from .dispersion import (GLOSSARY, aim_window, aim_zone, dispersion_history,
                              dispersion_stats, improvement)
     store = Store(ctx.obj["data_dir"] / "shotledger.db")
     try:
@@ -194,10 +194,20 @@ def dispersion(ctx, scope, since, club):
     click.echo(f"\nDispersion ({len(shots)} shots)\n")
     click.echo(stats.to_string(index=False))
 
+    win = aim_window(shots)
+    cols = ["club", "shots", "side_left_yd", "side_right_yd", "width_yd",
+            "carry_short_yd", "carry_long_yd", "depth_yd",
+            "aim_side_yd", "aim_carry_yd"]
+    click.echo("\nAim window (the yard box your club actually covers; aim at its centre)\n")
+    click.echo(win[cols].to_string(index=False))
+    click.echo("\nRobust box, worst shots excluded (width × depth, aim side):\n")
+    click.echo(win[["club", "shots_used_robust", "robust_width_yd",
+                    "robust_depth_yd", "robust_aim_side_yd"]].to_string(index=False))
+
     aim = aim_zone(shots)
     click.echo("\nAim zone (lay the 95% circle over the green; aim at your pattern center)\n")
     click.echo(aim[["club", "aim_side_yd", "radius_68", "radius_95",
-                    "worst_case_from_aim_yd"]].to_string(index=False))
+                    "worst_case_from_aim_yd", "worst_case_from_target_yd"]].to_string(index=False))
 
     hist = dispersion_history(shots)
     summary = improvement(hist)
@@ -209,9 +219,11 @@ def dispersion(ctx, scope, since, club):
 
     out_dir = _run_output_dir(ctx, None)
     stats.to_csv(out_dir / "dispersion_stats.csv", index=False)
+    win.to_csv(out_dir / "aim_window.csv", index=False)
     aim.to_csv(out_dir / "aim_zone.csv", index=False)
     hist.to_csv(out_dir / "dispersion_history.csv", index=False)
-    click.echo(f"\nWrote {out_dir / 'dispersion_stats.csv'}, aim_zone.csv and dispersion_history.csv")
+    click.echo(f"\nWrote {out_dir / 'dispersion_stats.csv'}, aim_window.csv, aim_zone.csv "
+               f"and dispersion_history.csv")
 
     click.echo("\nTerms:")
     for term, definition in GLOSSARY:

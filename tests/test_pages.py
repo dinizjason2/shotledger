@@ -158,3 +158,20 @@ def test_dispersion_page_shows_aim_zone(loaded_client):
     assert "68% circle radius" in resp.text
     # ellipses are drawn on the landing charts
     assert "ellipse" in resp.text or "circle" in resp.text.lower()
+
+
+def test_dispersion_page_shows_aim_window(loaded_client):
+    resp = loaded_client.get("/dispersion")
+    assert resp.status_code == 200
+    assert "Aim window" in resp.text
+    # the box is described by its four edges in yards, plus the aim point
+    for label in ("Left edge", "Right edge", "Short edge", "Long edge", "Aim at"):
+        assert label in resp.text, f"missing window column: {label}"
+
+
+def test_dispersion_page_window_matches_the_api(loaded_client):
+    """The page must show the same numbers the API reports, not a second calc."""
+    page = loaded_client.get("/dispersion").text
+    row = loaded_client.get("/api/dispersion/window").json()[0]
+    assert f'{row["width_yd"]}' in page and f'{row["depth_yd"]}' in page
+    assert "aim window" in page.lower()

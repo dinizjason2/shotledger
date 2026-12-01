@@ -87,6 +87,84 @@ def test_rolling_center_distance_and_pct():
     assert check["diff"].max() < 0.01
 
 
+def test_worst_case_measures_from_the_aim_point_not_the_pin():
+    """The docstring promises "how far a miss can finish from where you aimed".
+    With a bias, that is radius_95 alone — adding |bias| measures from the pin."""
+    sides = [8, 9, 7, 10, 6, 8, 9, 7, 8, 9]        # pattern sits 8 yd right
+    carries = [150, 155, 145, 152, 148, 151, 149, 153, 147, 150]
+    row = aim_zone(club_frame(sides=sides, carries=carries)).iloc[0]
+    assert row["aim_side_yd"] == pytest.approx(8.2, abs=0.1)
+    assert row["worst_case_from_aim_yd"] == pytest.approx(row["radius_95"], abs=0.05)
+    # Kept as a separate number: worst finish measured from the TARGET LINE.
+    assert row["worst_case_from_target_yd"] == pytest.approx(
+        abs(row["aim_side_yd"]) + row["radius_95"], abs=0.05)
+
+
+def test_pattern_plot_ellipse_is_a_closed_loop():
+    """The 68%/95% outlines must go all the way round, not just the top half."""
+    from shotledger.figures import dispersion_pattern
+    fig = dispersion_pattern(club_frame(sides=[3, -3, 2, -2, 1, -1, 4, -4, 0, 0],
+                                        carries=[150, 155, 145, 152, 148, 151,
+                                                 149, 153, 147, 150]),
+                            "7 Iron")
+    paths = [s for s in fig["layout"]["shapes"] if s.get("type") == "path"]
+    assert paths, "expected ellipse outlines"
+    for shape in paths:
+        pts = [tuple(float(v) for v in p.lstrip("ML").split(",")) for p in shape["path"].split()]
+        assert pts[0] == pytest.approx(pts[-1], abs=1e-6), "ellipse path not closed"
+        # A full loop is symmetric about its centre: same reach left as right,
+        # up as down. A half-drawn arc (the old 0..π sweep) is not.
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
+        cx, cy = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2
+        assert max(xs) - cx == pytest.approx(cx - min(xs), abs=0.01)
+        assert max(ys) - cy == pytest.approx(cy - min(ys), abs=0.01)
+
+
+def test_pattern_plot_centres_every_shape_on_one_point():
+    """Ellipses, the 95% circle and the X marker must agree on where the pattern
+    centre is. They previously split between the raw mean and the robust mean."""
+    from shotledger.figures import dispersion_pattern
+    from shotledger.dispersion import _club_stats
+    frame = club_frame(sides=[3, -3, 2, -2, 1, -1, 4, -4, 0, 0],
+                       carries=[150, 155, 145, 152, 148, 151, 149, 153, 147, 150])
+    fig = dispersion_pattern(frame, "7 Iron")
+    robust = _club_stats(frame)["middle_side_robust"]
+    raw = _club_stats(frame)["middle_side"]
+    assert raw != robust, "fixture needs raw and robust centres to differ"
+
+    def path_xs(shape):
+        return [float(p.lstrip("ML").split(",")[0]) for p in shape["path"].split()]
+
+    centres = []
+    for s in fig["layout"]["shapes"]:
+        if s.get("type") == "circle":
+            centres.append((s["x0"] + s["x1"]) / 2)
+        elif s.get("type") == "path":
+            xs = path_xs(s)
+            centres.append((max(xs) + min(xs)) / 2)   # only valid for a closed loop
+    assert centres, "expected ellipse + circle overlays"
+    for c in centres:
+        assert c == pytest.approx(robust, abs=0.01)
+
+
+def test_pattern_plot_draws_the_aim_window_box():
+    from shotledger.figures import dispersion_pattern
+    fig = dispersion_pattern(club_frame(sides=[3, -3, 2, -2, 1, -1, 4, -4, 0, 0],
+                                        carries=[150, 155, 145, 152, 148, 151,
+                                                 149, 153, 147, 150]),
+                            "7 Iron")
+    rects = [s for s in fig["layout"]["shapes"] if s.get("type") == "rect"]
+    assert rects, "expected the aim window rectangle"
+    sides = [3, -3, 2, -2, 1, -1, 4, -4, 0, 0]
+    carries = [150, 155, 145, 152, 148, 151, 149, 153, 147, 150]
+    box = rects[0]
+    assert box["x0"] == pytest.approx(min(sides))
+    assert box["x1"] == pytest.approx(max(sides))
+    assert box["y0"] == pytest.approx(min(carries))
+    assert box["y1"] == pytest.approx(max(carries))
+
+
 def test_glossary_covers_key_terms():
     terms = " ".join(t.lower() for t, _ in GLOSSARY)
     for key in ("sigma", "robust", "middle", "carry", "1σ".lower()):
@@ -120,6 +198,8 @@ def test_aim_zone_robust_center_and_worst_case():
     row = zone.iloc[0]
     assert row["aim_side_robust_yd"] == pytest.approx(16 / 9, abs=0.05)
     assert row["aim_side_yd"] == pytest.approx(np.mean(sides), abs=0.01)
-    # worst-case radius from the *pin* (0) = |aim| + radius_95
-    assert row["worst_case_from_aim_yd"] == pytest.approx(
+    # worst case measured from the AIM POINT is the 2σ radius; the extra
+    # |bias| belongs to worst_case_from_target_yd, not this one
+    assert row["worst_case_from_aim_yd"] == pytest.approx(row["radius_95"], abs=0.05)
+    assert row["worst_case_from_target_yd"] == pytest.approx(
         abs(row["aim_side_yd"]) + row["radius_95"], abs=0.05)

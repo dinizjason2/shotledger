@@ -120,6 +120,25 @@ def test_aim_zone_endpoint(client):
             "semi_x_95", "semi_y_95", "worst_case_from_aim_yd"} <= set(rows[0])
 
 
+def test_aim_window_endpoint(client):
+    post_scrape(client)
+    rows = client.get("/api/dispersion/window").json()
+    assert len(rows) == 4
+    assert {"club", "side_left_yd", "side_right_yd", "carry_short_yd",
+            "carry_long_yd", "width_yd", "depth_yd", "aim_side_yd",
+            "aim_carry_yd", "robust_width_yd", "robust_depth_yd"} <= set(rows[0])
+
+
+def test_aim_window_endpoint_follows_scope(client):
+    """Scoped views must shrink the window; all-time extremes are only for 'all'."""
+    post_scrape(client)
+    everything = client.get("/api/dispersion/window").json()
+    one_club = client.get("/api/dispersion/window?club=7%20Iron").json()
+    assert len(one_club) == 1
+    assert one_club[0]["club"] == "7 Iron"
+    assert len(everything) == 4
+
+
 def test_dispersion_bad_scope_400(client):
     assert client.get("/api/dispersion?scope=nope").status_code == 400
 

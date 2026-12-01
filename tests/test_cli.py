@@ -57,6 +57,28 @@ def runner(tmp_path, monkeypatch, api_server):
     return SimpleNamespace(invoke=invoke, data_dir=data_dir, output_dir=output_dir)
 
 
+def test_dispersion_writes_aim_window_csv(runner):
+    runner.invoke("scrape", SHARE_URL_LOCAL)
+    result = runner.invoke("dispersion")
+    assert result.exit_code == 0, result.output
+    import csv
+    matches = list(runner.output_dir.glob("*/aim_window.csv"))
+    assert matches, f"aim_window.csv not found under {runner.output_dir}"
+    with open(matches[0]) as fh:
+        row = next(csv.DictReader(fh))
+    assert {"club", "side_left_yd", "side_right_yd", "width_yd",
+            "carry_short_yd", "carry_long_yd", "depth_yd",
+            "aim_side_yd", "aim_carry_yd"} <= set(row)
+
+
+def test_dispersion_prints_window_before_aim_zone(runner):
+    """The window is the simple headline; the sigma model follows it."""
+    runner.invoke("scrape", SHARE_URL_LOCAL)
+    out = runner.invoke("dispersion").output
+    assert "Aim window" in out and "Aim zone" in out
+    assert out.index("Aim window") < out.index("Aim zone")
+
+
 def test_scrape_with_archive_dir_writes_raw_copy(runner, tmp_path):
     archive = tmp_path / "vault"
     result = runner.invoke("scrape", "--archive-dir", str(archive), SHARE_URL_LOCAL)
