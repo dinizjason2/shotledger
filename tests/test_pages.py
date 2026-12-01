@@ -131,3 +131,19 @@ def test_report_page_for_session(loaded_client):
     resp = loaded_client.get(f"/report/{REPORT_ID}")
     assert resp.status_code == 200
     assert "40" in resp.text
+
+
+def test_dispersion_page(loaded_client):
+    resp = loaded_client.get("/dispersion")
+    assert resp.status_code == 200
+    for club in ("7 Iron", "Pitching Wedge"):
+        assert club in resp.text
+    # glossary explains the jargon
+    assert "standard deviation" in resp.text.lower()
+    assert "typical miss" in resp.text.lower()
+    # chart figure embedded
+    assert "renderFig" in resp.text
+    # raw vs robust shown side by side
+    assert "Robust" in resp.text
+    # improvement summary present
+    assert "improving" in resp.text.lower() or "steady" in resp.text.lower() or "more sessions" in resp.text.lower()

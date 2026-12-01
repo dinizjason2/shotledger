@@ -1,0 +1,105 @@
+{% extends "base.html.jinja" %}
+{% block title %}Dispersion — ShotLedger{% endblock %}
+{% block content %}
+<div class="toolbar">
+  <b>Scope:</b>
+  <a href="/dispersion?scope=all" class="{{ 'active' if scope == 'all' }}">All sessions</a>
+  <a href="/dispersion?scope=latest" class="{{ 'active' if scope == 'latest' }}">Latest session</a>
+  <form method="get" action="/dispersion" style="display:inline-flex;gap:.4rem">
+    <input type="hidden" name="scope" value="{{ scope }}">
+    <input type="date" name="since" value="{{ since }}">
+    <button type="submit">Apply</button>
+  </form>
+</div>
+
+<div class="panel">
+  <h2>What these terms mean</h2>
+  <details {% if sessions_note %}{% endif %}>
+    <summary class="muted" style="cursor:pointer">σ, robust, % of carry… quick glossary</summary>
+    <dl style="margin-top:.6rem">
+      {% for term, definition in glossary %}
+      <dt style="font-weight:600;margin-top:.5rem">{{ term }}</dt>
+      <dd style="margin:0;color:var(--muted)">{{ definition }}</dd>
+      {% endfor %}
+    </dl>
+  </details>
+</div>
+
+<div class="panel" style="overflow-x:auto">
+  <h2>Dispersion by club</h2>
+  <table>
+    <tr><th class="left">Club</th><th>Shots</th><th>Middle (yd)</th><th>Middle robust</th>
+        <th>L/R σ raw</th><th>L/R σ robust</th><th>F/B σ raw</th><th>F/B σ robust</th>
+        <th>Typical miss (yd)</th><th>L/R σ % of carry</th></tr>
+    {% for row in stats %}
+    <tr>
+      <td class="left">{{ row.club }}</td><td>{{ row.shots }}</td>
+      <td>{{ row.middle_side }}</td><td>{{ row.middle_side_robust }}</td>
+      <td>{{ row.lr_sigma }}</td><td>{{ row.lr_sigma_robust }}</td>
+      <td>{{ row.fb_sigma }}</td><td>{{ row.fb_sigma_robust }}</td>
+      <td>{{ row.window_lo }} … {{ row.window_hi }}</td>
+      <td>{{ row.lr_sigma_pct }}%</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p class="muted">Negative = left / short of target line. “Typical miss” is middle ± 1σ —
+  the band that catches ~68% of shots. Robust excludes your worst few misses.</p>
+</div>
+
+<div class="panel">
+  <h2>Where your shots actually land</h2>
+  <p class="muted">Solid dot line (vertical, x=0) = target. Blue box = ±1σ (68% of shots),
+  orange dashed = ±2σ (95%). X marks your center of pattern.</p>
+  <div class="grid">
+    {% for club in club_names %}<div id="disp-{{ loop.index }}"></div>{% endfor %}
+  </div>
+</div>
+
+<div class="panel">
+  <h2>Am I improving? (summary)</h2>
+  <table>
+    <tr><th class="left">Club</th><th>L/R σ early</th><th>L/R σ latest</th><th>Verdict</th>
+        <th>F/B σ early</th><th>F/B σ latest</th>
+        <th>Bias early</th><th>Bias latest</th><th>Sessions</th></tr>
+    {% for row in summary %}
+    <tr><td class="left">{{ row.club }}</td>
+        <td>{{ row.lr_sigma_early }}</td><td>{{ row.lr_sigma_late }}</td>
+        <td>{{ row.lr_verdict }}</td>
+        <td>{{ row.fb_sigma_early }}</td><td>{{ row.fb_sigma_late }}</td>
+        <td>{{ row.bias_early }}</td><td>{{ row.bias_late }}</td>
+        <td>{{ row.sessions }}</td></tr>
+    {% endfor %}
+  </table>
+  <p class="muted">Early = first half of stored sessions, latest = second half.</p>
+</div>
+
+{% if rolling_fig %}
+<div class="panel">
+  <h2>Overall trend: rolling spread, all clubs</h2>
+  <p class="muted">Each point averages the last 20 shots: typical distance from your own
+  center (yd) shown as % of carry so every club is comparable. Lines drifting down = improving.</p>
+  <div id="rolling-fig"></div>
+</div>
+{% endif %}
+
+{% if lr_fig %}
+<div class="panel"><h2>Left/right σ (robust) per session</h2><div id="lr-fig"></div></div>
+<div class="panel"><h2>Front/back σ (robust) per session</h2><div id="fb-fig"></div></div>
+<div class="panel"><h2>Distance of pattern center from target (yd, per session)</h2><div id="bias-fig"></div></div>
+{% else %}
+<div class="panel"><p class="muted">Scrape a second session to unlock the per-session trend charts.</p></div>
+{% endif %}
+{% endblock %}
+{% block plots %}
+<script>
+  const clubFigs = {{ figures_by_club | tojson }};
+  let i = 1;
+  for (const club in clubFigs) { renderFig("disp-" + i, clubFigs[club]); i++; }
+  {% if rolling_fig %}renderFig("rolling-fig", {{ rolling_fig | tojson }});{% endif %}
+  {% if lr_fig %}
+  renderFig("lr-fig", {{ lr_fig | tojson }});
+  renderFig("fb-fig", {{ fb_fig | tojson }});
+  renderFig("bias-fig", {{ bias_fig | tojson }});
+  {% endif %}
+</script>
+{% endblock %}

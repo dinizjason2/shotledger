@@ -98,6 +98,24 @@ def test_stats_and_shots_endpoints(client):
     assert client.get("/healthz").json()["status"] == "ok"
 
 
+def test_dispersion_endpoints(client):
+    post_scrape(client)
+    resp = client.get("/api/dispersion")
+    assert resp.status_code == 200
+    rows = resp.json()
+    assert len(rows) == 4
+    assert {"club", "middle_side_robust", "lr_sigma", "lr_sigma_robust",
+            "fb_sigma", "fb_sigma_robust", "lr_sigma_pct",
+            "window_lo", "window_hi"} <= set(rows[0])
+    hist = client.get("/api/dispersion/history").json()
+    assert len(hist) == 4  # 4 clubs x 1 session
+    assert "session_date" in hist[0]
+
+
+def test_dispersion_bad_scope_400(client):
+    assert client.get("/api/dispersion?scope=nope").status_code == 400
+
+
 def test_stats_bad_scope_400(client):
     resp = client.get("/api/stats?scope=bogus")
     assert resp.status_code == 400

@@ -1,0 +1,185 @@
+"""Dispersion analytics: left/right, front/back, center of pattern, and trends.
+
+Conventions follow TrackMan's own shot-analysis guidance:
+- left/right and front/back (carry) dispersions are reported per axis
+- mean ± 1σ contains ~68% of shots, ± 2σ ~95%
+- "middle" is the center of the pattern (what you actually hit on average),
+  which drives aim strategy more than the intended target does
+- robust versions exclude the worst misses so a shank doesn't define a club
+"""
+
+import numpy as np
+import pandas as pd
+
+GLOSSARY = [
+    ("σ (sigma / standard deviation)",
+     "The typical distance of your shots from their average, in yards. About 2 out "
+     "of 3 shots land within ±1σ, and roughly 19 out of 20 within ±2σ. Smaller = tighter."),
+    ("Middle / center of pattern",
+     "Where your shots actually land on average — not where you aim. If your middle "
+     "is left of the target line, you're hitting a pattern that starts left; aim "
+     "accordingly or fix the cause."),
+    ("1σ window (typical miss)",
+     "middle − 1σ to middle + 1σ: the band that catches about 68% of your shots. "
+     "This is the honest 'typical result' for the club."),
+    ("Left/right σ",
+     "Side-to-side spread measured perpendicular to the target line. Negative side "
+     "values are left, positive are right (right-handed player)."),
+    ("Front/back σ",
+     "Carry-distance spread along the target line — how much your strikes vary in "
+     "length, in yards."),
+    ("Raw vs robust",
+     "Raw includes every shot. Robust excludes your worst few misses (10%, minimum "
+     "sample kept) so a shank or whiff doesn't exaggerate the number. Big gap between "
+     "raw and robust = occasional catastrophe, not general looseness."),
+    ("% of carry",
+     "Dispersion divided by average carry distance. Lets a wedge and a 7-iron be "
+     "compared fairly, and shows whether the game is truly tightening up."),
+    ("Rolling window",
+     "Each point averages the last N shots (default 20) instead of one session, so "
+     "trends aren't distorted by small sample sizes."),
+]
+
+_MIN_ROBUST_SHOTS = 8
+
+
+def _robust_mask(values: np.ndarray, center: float) -> np.ndarray:
+    """True for shots kept in the robust calculation: drop the worst 10% by
+    absolute deviation from center, but never below _MIN_ROBUST_SHOTS."""
+    n = len(values)
+    keep = np.ones(n, dtype=bool)
+    if n <= 3:
+        return keep
+    n_exclude = max(0, min(int(np.floor(n * 0.10)), n - _MIN_ROBUST_SHOTS))
+    if n_exclude == 0:
+        return keep
+    order = np.argsort(-np.abs(values - center))
+    keep[order[:n_exclude]] = False
+    return keep
+
+
+def _club_stats(g: pd.DataFrame):
+    sides = g["carry_side_yd"].to_numpy(dtype=float)
+    carries = g["carry_yd"].to_numpy(dtype=float)
+    middle = float(np.mean(sides))
+    median_carry = float(np.median(carries))
+    keep = _robust_mask(sides, middle)
+    r_sides = sides[keep]
+    keep_c = _robust_mask(carries, median_carry)
+    r_carries = carries[keep_c]
+    avg_carry = float(np.mean(carries))
+    lr_sigma = float(np.std(sides, ddof=1)) if len(sides) > 1 else 0.0
+    return {
+        "shots": int(len(sides)),
+        "shots_used_robust": int(keep.sum()),
+        "middle_side": _r(middle),
+        "middle_side_robust": _r(np.mean(r_sides)) if len(r_sides) else None,
+        "avg_carry_yd": _r(avg_carry),
+        "lr_sigma": _r(lr_sigma),
+        "lr_sigma_robust": _r(np.std(r_sides, ddof=1)) if len(r_sides) > 1 else None,
+        "fb_sigma": _r(np.std(carries, ddof=1)) if len(carries) > 1 else 0.0,
+        "fb_sigma_robust": _r(np.std(r_carries, ddof=1)) if len(r_carries) > 1 else None,
+        "lr_sigma_pct": _r(lr_sigma / avg_carry * 100) if avg_carry else None,
+        "fb_sigma_pct": _r(np.std(carries, ddof=1) / avg_carry * 100)
+        if len(carries) > 1 and avg_carry else None,
+        "window_lo": _r(middle - lr_sigma),
+        "window_hi": _r(middle + lr_sigma),
+        "bias_abs": _r(abs(middle)),
+    }
+
+
+def dispersion_stats(shots: pd.DataFrame) -> pd.DataFrame:
+    """One row per club with raw + robust dispersion metrics."""
+    if shots.empty:
+        return pd.DataFrame()
+    rows = [{"club": club, **_club_stats(g)} for club, g in shots.groupby("club")]
+    df = pd.DataFrame(rows)
+    return df.sort_values("avg_carry_yd", ascending=False).reset_index(drop=True)
+
+
+def dispersion_history(shots: pd.DataFrame) -> pd.DataFrame:
+    """Per club per session — the inputs for 'am I improving' charts."""
+    if shots.empty:
+        return pd.DataFrame()
+    rows = []
+    for (club, date), g in shots.groupby(["club", "session_date"]):
+        rows.append({"club": club, "session_date": date, **_club_stats(g)})
+    return pd.DataFrame(rows).sort_values(["club", "session_date"]).reset_index(drop=True)
+
+
+def rolling(shots: pd.DataFrame, window: int = 20) -> pd.DataFrame:
+    """Per shot: distance from the club's rolling center, smoothed, in yd and %.
+
+    'spread_yd' is the rolling mean absolute distance from the rolling middle
+    (LR + FB combined as a radius); 'spread_pct' expresses it as % of rolling
+    carry so clubs of different lengths can share one chart.
+    """
+    if shots.empty:
+        return pd.DataFrame()
+    order = [c for c in ("session_date", "shot_time") if c in shots.columns]
+    df = shots.sort_values(order).reset_index(drop=True)
+    out = []
+    for club, g in df.groupby("club"):
+        side = g["carry_side_yd"].to_numpy(dtype=float)
+        carry = g["carry_yd"].to_numpy(dtype=float)
+        mid_s = pd.Series(side).rolling(window, min_periods=3).mean().to_numpy()
+        mid_c = pd.Series(carry).rolling(window, min_periods=3).mean().to_numpy()
+        radius = np.hypot(side - mid_s, carry - mid_c)
+        spread = pd.Series(radius).rolling(window, min_periods=3).mean()
+        carry_r = pd.Series(carry).rolling(window, min_periods=3).mean()
+        keep_cols = [c for c in ("session_date", "shot_time", "club",
+                                 "carry_side_yd", "carry_yd") if c in g.columns]
+        part = g[keep_cols].copy()
+        part["center_side"] = _r(mid_s)
+        part["center_carry"] = _r(mid_c)
+        part["spread_yd"] = _r(spread.to_numpy())
+        part["spread_pct"] = _r((spread / carry_r * 100).to_numpy())
+        out.append(part)
+    result = pd.concat(out)
+    return result.sort_values(order).reset_index(drop=True)
+
+
+def improvement(history: pd.DataFrame) -> pd.DataFrame:
+    """First half vs second half of each club's sessions, with verdicts."""
+    if history.empty:
+        return pd.DataFrame()
+    rows = []
+    for club, g in history.sort_values("session_date").groupby("club"):
+        half = max(1, len(g) // 2)
+        early, late = g.iloc[:half], g.iloc[half:]
+        if len(g) < 2:
+            verdict = "need more sessions"
+        else:
+            verdict = _verdict(early["lr_sigma_robust"].mean(), late["lr_sigma_robust"].mean())
+        rows.append({
+            "club": club,
+            "lr_sigma_early": _r(early["lr_sigma_robust"].mean()),
+            "lr_sigma_late": _r(late["lr_sigma_robust"].mean()),
+            "fb_sigma_early": _r(early["fb_sigma_robust"].mean()),
+            "fb_sigma_late": _r(late["fb_sigma_robust"].mean()),
+            "bias_early": _r(early["middle_side_robust"].abs().mean()),
+            "bias_late": _r(late["middle_side_robust"].abs().mean()),
+            "sessions": len(g),
+            "lr_verdict": verdict,
+        })
+    return pd.DataFrame(rows)
+
+
+def _verdict(early, late) -> str:
+    if early is None or late is None or pd.isna(early) or pd.isna(late) or early == 0:
+        return "n/a"
+    delta = (late - early) / early * 100
+    if delta <= -10:
+        return "▼ improving"
+    if delta >= 10:
+        return "▲ getting wider"
+    return "→ steady"
+
+
+def _r(values):
+    values = np.asarray(values, dtype=float)
+    result = np.round(values, 2)
+    if result.ndim == 0:
+        value = float(result)
+        return None if np.isnan(value) else value
+    return [None if np.isnan(v) else v for v in result]

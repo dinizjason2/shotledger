@@ -162,6 +162,45 @@ def serve(ctx, host, port, reload):
     uvicorn.run(create_app(ctx.obj["data_dir"]), host=host, port=port, log_level="warning")
 
 
+@main.command()
+@click.option("--scope", type=click.Choice(["all", "latest"]), default="all")
+@click.option("--since", default=None, help="Restrict to shots since YYYY-MM-DD or e.g. 90d.")
+@click.option("--club", default=None, help="Only this club (e.g. '7 Iron').")
+@click.pass_context
+def dispersion(ctx, scope, since, club):
+    """Left/right, front/back and center-of-pattern dispersion + improvement."""
+    from .dispersion import (GLOSSARY, dispersion_history, dispersion_stats,
+                             improvement)
+    store = Store(ctx.obj["data_dir"] / "shotledger.db")
+    try:
+        shots = store.load_shots(scope="since" if since else scope, since=since, club=club)
+    except ValueError as exc:
+        raise click.ClickException(str(exc))
+    if shots.empty:
+        raise click.ClickException("No shots match that filter. Scrape a report first.")
+
+    stats = dispersion_stats(shots)
+    click.echo(f"\nDispersion ({len(shots)} shots)\n")
+    click.echo(stats.to_string(index=False))
+
+    hist = dispersion_history(shots)
+    summary = improvement(hist)
+    if shots["session_date"].nunique() >= 2:
+        click.echo("\nImprovement (first half vs second half of sessions)\n")
+        click.echo(summary.to_string(index=False))
+    else:
+        click.echo("\nImprovement needs 2+ stored sessions — scrape another range report.")
+
+    out_dir = _run_output_dir(ctx, None)
+    stats.to_csv(out_dir / "dispersion_stats.csv", index=False)
+    hist.to_csv(out_dir / "dispersion_history.csv", index=False)
+    click.echo(f"\nWrote {out_dir / 'dispersion_stats.csv'} and dispersion_history.csv")
+
+    click.echo("\nTerms:")
+    for term, definition in GLOSSARY:
+        click.echo(f"  {term}: {definition}")
+
+
 def _run_output_dir(ctx, out_subdir):
     base: Path = ctx.obj["output_dir"]
     name = out_subdir or datetime.now().strftime("%Y-%m-%d")
