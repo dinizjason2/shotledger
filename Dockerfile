@@ -36,8 +36,8 @@ RUN uv sync --frozen --no-dev --no-editable --inexact
 FROM python:3.12-slim
 
 RUN useradd --create-home --uid 10001 shotledger \
- && mkdir -p /data \
- && chown -R shotledger:shotledger /data
+ && mkdir -p /data /archive \
+ && chown -R shotledger:shotledger /data /archive
 
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \

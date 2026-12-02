@@ -12,8 +12,13 @@ this tool calls that API directly with the report id from your share link.
 ## Setup
 
 ```bash
+git clone https://github.com/petecheslock/shotledger.git && cd shotledger
 uv sync
+uv run pytest        # 118 tests, no network and no data/ needed
 ```
+
+Requires [uv](https://docs.astral.sh/uv/). Python 3.12 comes from `uv.lock`; you do
+not need to install it separately.
 
 ## Usage
 
@@ -124,10 +129,17 @@ Behaviour worth knowing:
 
 Per club: shots, longest / avg / middle (median) / middle-60% / shortest carry, left/right
 bias (`avg_side`, trimmed mean so a shank can't skew it), dispersion size (`side_stdev`),
-and push/pull counts. Charts: `distances.png` (box + strip per club), `dispersion.png`
-(landing scatter, − left / + right of target), `carry_trend.png` and
-`dispersion_trend.png` (session-over-session). CSVs: `shots.csv` (every shot, every
-metric), `club_stats.csv`, `club_history.csv`.
+and push/pull counts.
+
+Which command writes what, into `output/<date>/`:
+
+| Command | Files |
+| --- | --- |
+| `analyze` | `shots.csv` (every shot, every metric), `club_stats.csv`, `distances.png` (box + strip per club), `dispersion.png` (landing scatter, − left / + right of target) |
+| `dispersion` | `dispersion_stats.csv`, `dispersion_history.csv`, `aim_zone.csv`, `aim_window.csv` |
+| `trends` | `club_history.csv`, `carry_trend.png`, `dispersion_trend.png` |
+
+`trends` needs 2+ scraped sessions; with one it writes placeholder images and says so.
 
 ## The aim window
 
@@ -209,6 +221,13 @@ the workflow authenticates with the built-in `GITHUB_TOKEN`.
 ghcr.io/petecheslock/shotledger:latest
 ```
 
+To publish a pinned version, push a semver tag — CI builds it and emits `:v1.2.3`,
+`:v1.2` and `:v1`:
+
+```bash
+git tag v1.0.0 && git push origin v1.0.0
+```
+
 The image is `python:3.12-slim` + the installed package, runs as the non-root user
 `shotledger` (uid 10001), listens on 8321, and has a `HEALTHCHECK` that polls
 `/healthz`. Entrypoint is the CLI: `docker run <image> list`, `<image> analyze`, and
@@ -287,6 +306,40 @@ docker run -d --name shotledger --restart unless-stopped \
 `127.0.0.1:` prefix on `-p` is what keeps the host loopback-only. `-p 8321:8321`
 instead would put an unauthenticated app on your LAN.
 
+**Podman notes.** Pull and run work identically. `podman compose` does *not*: it is a
+shim that needs a compose provider installed separately (`podman-compose`, or
+`docker-compose`), and fails with `exec: "docker-compose": stat …: no such file or
+directory` if none is present. Either install one, or use the `podman run` form of the
+command above. On SELinux hosts (Fedora/RHEL) append `:z` to each `-v` so uid 10001 can
+write the mounts: `-v ~/shotledger/data:/data:z`.
+
+### Running commands in the container
+
+The image's `ENTRYPOINT` is `shotledger` and its `CMD` is `serve`, which means the
+**entrypoint applies only when you start the container** — not to `exec`. Prefix the CLI
+name or you get `executable file 'analyze' not found in $PATH`:
+
+```bash
+docker exec shotledger shotledger list       # right
+docker exec shotledger list                  # wrong — no such command
+docker exec shotledger python -c "…"         # right — python is on PATH
+```
+
+Useful once it's running:
+
+```bash
+docker exec shotledger shotledger list                    # what is stored
+docker exec shotledger shotledger analyze                 # charts + CSVs -> /app/output
+docker exec shotledger shotledger dispersion              # + aim_window.csv
+docker exec shotledger shotledger scrape "<share-url>"    # add a session
+docker logs --tail 50 shotledger                          # serve logs
+curl -fsS http://127.0.0.1:8321/healthz                   # {"status":"ok"}
+```
+
+`GET /healthz` returns `{"status":"ok"}` and is what the image's `HEALTHCHECK` polls
+(30s interval, 10s start period). First start can take ~10s, so an early failed probe is
+normal.
+
 ### 4. Reach it
 
 ```bash
@@ -307,6 +360,28 @@ docker restart shotledger
 Then re-point the archive somewhere durable (`SHOTLEDGER_ARCHIVE_DIR` + volume) and
 restart. Share links may have expired, but `data/raw/` means the JSON you already
 have is safe, and `shotledger rebuild` can regenerate the db from it.
+
+### Restoring the shot history
+
+A fresh clone has **no shots**: `data/` is gitignored and absent from every commit, and
+the image ships no data. The share URLs are the source of truth — the API needs no login:
+
+```bash
+uv run shotledger scrape "<share-url>"     # or paste many URLs on the Scrape page
+```
+
+If the database is lost but you still have the JSON (`data/raw/` or the archive dir),
+rebuild without touching the network — each file is a verbatim report, so this restores
+everything the db held:
+
+```bash
+cp /path/to/archive/*.json ./data/raw/
+uv run shotledger rebuild        # → "Rebuilt database from ./data/raw: N shots."
+```
+
+The raw JSON stores its report `Id` but **not** its share URL, so a rebuilt library cannot
+tell you which link to re-scrape. Save the URLs separately when you first scrape them.
+Verify any restore with `shotledger list` and the Overview page.
 
 ### Upgrading
 
@@ -336,8 +411,9 @@ print('backed up', dst.execute('select count(*) from shots').fetchone()[0], 'sho
 ```
 
 Or stop the container first and copy the directory. `archive/` is append-only JSON, so
-it copies cleanly any time. `output/` is deliberately not backed up: regenerate it with
-`docker exec shotledger analyze`.
+it copies cleanly any time. `output/` is deliberately not backed up — regenerate it with
+`docker exec shotledger shotledger analyze` (note the doubled `shotledger`: see
+[Running commands in the container](#running-commands-in-the-container)).
 
 ## Tests
 
@@ -352,16 +428,9 @@ the reports API using a captured report whose identity fields are synthetic — 
 ## Notes
 
 - Share links can expire; raw JSON is archived on scrape, so already-collected data is safe.
-- **`data/` is not in the repo, by design.** The SQLite db and `raw/*.json` are gitignored
-  and absent from every commit, so a fresh clone starts with an empty database. Rebuild it
-  by scraping your reports again — the share URLs are the source of truth:
-
-  ```bash
-  uv run shotledger scrape "<report-url>"     # repeat per report
-  ```
-
-  Store those URLs somewhere durable. Once a link expires, that session is only
-  recoverable from `SHOTLEDGER_ARCHIVE_DIR`, which is why it is worth mounting on a NAS.
+- **`data/` is not in the repo, by design.** The db and `raw/*.json` are gitignored and
+  absent from every commit, so nothing here reveals real shots and a fresh clone starts
+  empty. See [Restoring the shot history](#restoring-the-shot-history).
 - **The test fixture is synthetic.** `tests/fixtures/sample_report.json` is a real session
   with the identity replaced: `Player.Name`, `Player.Id`, the facility `User.Name`, the
   report id and the device/group ids are fakes, and `Birthday` is offset. Every shot value
@@ -374,6 +443,10 @@ the reports API using a captured report whose identity fields are synthetic — 
   the URL and sent to the API, and stored per report for apples-to-apples comparisons.
 - Distances are auto-detected as metres or millimetres (TrackMan changed units between
   releases) via magnitude heuristics in `src/shotledger/units.py`.
+- Design docs for the three major pieces are in [`docs/plans/`](docs/plans) — the scraper,
+  the web app, and the dispersion views. They predate some of the code, so trust the code
+  and this README where they disagree; they're still the fastest way to understand *why*
+  a piece is shaped the way it is.
 
 ## License
 
