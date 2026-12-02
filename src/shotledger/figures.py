@@ -197,6 +197,231 @@ def dispersion_pattern(shots, club_name="") -> dict:
     return {"data": data, "layout": layout, "config": {"displaylogo": False}}
 
 
+FAIRWAY_HALF = 12.5  # sample fairway is 25 yd wide
+X_HALF = 30  # x window is a 60 yd square: the fairway plus rough on each side
+_FAIRWAY_FILL = "rgba(76, 154, 87, 0.35)"
+_ROUGH_FILL = "rgba(44, 92, 54, 0.18)"
+_GAP_FILL = "rgba(230, 126, 34, 0.15)"
+_RING_COLOR = "rgba(255, 255, 255, 0.55)"
+
+
+def _club_palette(n):
+    """Visually distinct hex colors, starting at the app's accent blue."""
+    import colorsys
+
+    return ["#%02x%02x%02x" % tuple(round(c * 255) for c in colorsys.hls_to_rgb(
+        (0.567 + 0.83 * i / max(1, n - 1)) % 1.0, 0.47, 0.62)) for i in range(n)]
+
+
+def _club_hue(club, clubs):
+    """(light, dark) hex pair per club: light = 95% circle, dark = 68% circle."""
+    import colorsys
+
+    i = clubs.index(club)
+    h = (0.567 + 0.83 * i / max(1, len(clubs) - 1)) % 1.0
+    light = "#%02x%02x%02x" % tuple(round(c * 255) for c in colorsys.hls_to_rgb(h, 0.60, 0.62))
+    dark = "#%02x%02x%02x" % tuple(round(c * 255) for c in colorsys.hls_to_rgb(h, 0.38, 0.62))
+    return light, dark
+
+
+def _ellipse_trace(cx, cy, semi_x, semi_y, *, name, color, width, dash=None, fill=""):
+    """Per-axis σ ellipse as a closed line trace so legend clicks can toggle
+    it. A circle at max(semi_x, semi_y) would be far wider than the pattern
+    when front/back σ dominates. Geometry must live in x/y: a scatter trace
+    with empty x/y renders as nothing (verified in the browser)."""
+    import math
+
+    t = [i * 2 * math.pi / 72 for i in range(73)]
+    return {"type": "scatter", "mode": "lines", "name": name,
+            "legendgroup": name, "showlegend": True, "hoverinfo": "skip",
+            "x": [round(cx + semi_x * math.cos(a), 2) for a in t],
+            "y": [round(cy + semi_y * math.sin(a), 2) for a in t],
+            "fill": fill, "fillcolor": f"{color}14",
+            "line": {"color": color, "width": width, **({"dash": dash} if dash else {})}}
+
+
+def _fairway_layout_shapes(y_bottom, y_top):
+    import math
+
+    shapes = [
+        {"type": "rect", "x0": -FAIRWAY_HALF, "x1": FAIRWAY_HALF,
+         "y0": y_bottom, "y1": y_top,
+         "line": {"width": 0}, "fillcolor": _FAIRWAY_FILL, "layer": "below"},
+        {"type": "rect", "x0": -1, "x1": 0, "y0": 0, "y1": 1,
+         "xref": "paper", "yref": "paper",
+         "line": {"width": 0}, "fillcolor": _ROUGH_FILL, "layer": "below"},
+        {"type": "rect", "x0": 0, "x1": 1, "y0": 0, "y1": 1,
+         "xref": "paper", "yref": "paper",
+         "line": {"width": 0}, "fillcolor": _ROUGH_FILL, "layer": "below"},
+        {"type": "line", "x0": 0, "x1": 0, "y0": y_bottom, "y1": y_top,
+         "line": {"color": "#ffffff", "width": 2, "dash": "dash"}},
+    ]
+    first = math.ceil(y_bottom / 25.0) * 25
+    for y in range(first, int(math.ceil(y_top / 25.0)) * 25 + 1, 25):
+        if y < y_bottom:
+            continue
+        shapes.append({"type": "line", "x0": -1, "x1": 1, "xref": "paper",
+                       "y0": y, "y1": y,
+                       "line": {"color": _RING_COLOR, "width": 1}})
+    return shapes
+
+
+def _ring_labels(y_bottom, y_top):
+    import math
+
+    first = math.ceil(y_bottom / 25.0) * 25
+    return [{"xref": "paper", "yref": "y", "x": 1, "xanchor": "right",
+             "y": y, "text": f"{y} yd", "showarrow": False,
+             "font": {"size": 10, "color": "#5d7285"}}
+            for y in range(first, int(math.ceil(y_top / 25.0)) * 25 + 1, 25)
+            if y >= y_bottom]
+
+
+def _fairway_layout(club_name, shots_n, x_lo, y_bottom, top):
+    return {
+        "height": 520, "margin": {"l": 55, "r": 20, "t": 50, "b": 50},
+        "title": {"text": f"{club_name} — {shots_n} shots on a sample fairway, 25 yd wide",
+                  "font": {"size": 13}, "x": 0.5, "xanchor": "center"},
+        "xaxis": {"title": "Side (yd)  − left / + right",
+                  "range": [x_lo, x_lo + (top - y_bottom)], "zeroline": False},
+        "yaxis": {"title": "Carry (yd)", "range": [y_bottom, top], "zeroline": False},
+        "shapes": _fairway_layout_shapes(y_bottom, top),
+        "paper_bgcolor": "#fff",
+        "plot_bgcolor": "#eef3ee",
+        "showlegend": False,
+        "annotations": _ring_labels(y_bottom, top),
+    }
+
+
+def _square_view(x_lo, x_hi, y_lo, y_hi, min_side=2 * X_HALF):
+    """Tightest square yd/unit view containing the box (with 10% margin and at
+    least `min_side` across), the fairway kept centered; y never dips below 0."""
+    half = max(1.1 * max((x_hi - x_lo) / 2, (y_hi - y_lo) / 2), min_side / 2)
+    bottom = max(0.0, (y_lo + y_hi) / 2 - half)
+    x_mid = max((x_lo + x_hi) / 2, 0)  # keep the centerline inside the view
+    return x_mid - half, bottom, bottom + 2 * half
+
+
+def _club_scatter(g, color):
+    mean_x = round(float(g["carry_side_yd"].mean()), 2)
+    mean_y = round(float(g["carry_yd"].mean()), 2)
+    return [{
+        "type": "scatter", "mode": "markers", "name": "shots", "showlegend": False,
+        "x": list(map(_num, g["carry_side_yd"])), "y": list(map(_num, g["carry_yd"])),
+        "marker": {"size": 10, "opacity": 0.75, "color": color},
+        "customdata": [[_num(s["carry_yd"]), _num(s["carry_side_yd"])]
+                       for _, s in g.iterrows()],
+        "hovertemplate": "%{customdata[0]} yd, %{customdata[1]} side<extra></extra>",
+    }, {
+        "type": "scatter", "mode": "markers", "name": "avg", "showlegend": False,
+        "x": [mean_x], "y": [mean_y],
+        "marker": {"size": 16, "symbol": "x", "color": "#000"},
+        "hovertemplate": "center of pattern<extra></extra>",
+    }]
+
+
+def _gap_bands(zone):
+    """(band, label) for each consecutive club pair whose 95% circles don't
+    overlap; the label notes when the 68% circles do overlap."""
+    bands = []
+    z = zone.sort_values("avg_carry_yd", ascending=False)
+    for a, b in zip(z.to_dict("records"), z.to_dict("records")[1:]):
+        long_lo = a["avg_carry_yd"] - a["semi_y_95"]
+        short_hi = b["avg_carry_yd"] + b["semi_y_95"]
+        if long_lo <= short_hi:
+            continue
+        band = round(long_lo - short_hi, 1)
+        label = f"{short_hi:.0f}–{long_lo:.0f} yd · {band:g} yd gap (95%)"
+        lo68, hi68 = b["avg_carry_yd"] + b["semi_y_68"], a["avg_carry_yd"] - a["semi_y_68"]
+        if lo68 >= hi68:
+            label += ", 68% overlaps"
+        bands.append((short_hi, long_lo, label))
+    return bands
+
+
+def fairway_dispersion(shots) -> dict:
+    """Trackman-style dispersion on a 25 yd sample fairway, one view per club
+    plus an 'all' coverage view overlaying every club's 68%/95% circles.
+
+    Views are square yd/unit so circles read round: each view is the tightest
+    square containing everything drawn (shots; in the all view also the
+    circles), with the minimum side span of 2·X_HALF yards.
+    """
+    from .dispersion import aim_zone
+
+    clubs = list(shots.groupby("club")["carry_yd"].mean()
+                 .sort_values(ascending=False).index)
+    palette = _club_palette(len(clubs))
+    zone = aim_zone(shots)
+    figures = {}
+
+    for club, color in zip(clubs, palette):
+        g = shots[shots["club"] == club]
+        crow = next(r for r in zone.to_dict("records") if r["club"] == club)
+        x_lo, y_bottom, top = _square_view(
+            min(float(g["carry_side_yd"].min()), crow["aim_side_yd"] - crow["semi_x_95"]),
+            max(float(g["carry_side_yd"].max()), crow["aim_side_yd"] + crow["semi_x_95"]),
+            min(float(g["carry_yd"].min()), crow["avg_carry_yd"] - crow["semi_y_95"]),
+            max(float(g["carry_yd"].max()), crow["avg_carry_yd"] + crow["semi_y_95"]))
+        light, dark = _club_hue(club, clubs)
+        fig = {"data": _club_scatter(g, color) + [
+            _ellipse_trace(crow["aim_side_yd"], crow["avg_carry_yd"],
+                           crow["semi_x_95"], crow["semi_y_95"],
+                           name=f"{club} 95%", color=light, width=2),
+            _ellipse_trace(crow["aim_side_yd"], crow["avg_carry_yd"],
+                           crow["semi_x_68"], crow["semi_y_68"],
+                           name=f"{club} 68%", color=dark, width=1.5, fill="fill"),
+        ], "layout": _fairway_layout(club, len(g), x_lo, y_bottom, top),
+            "config": {"displaylogo": False}}
+        fig["layout"]["showlegend"] = True
+        fig["layout"]["legend"] = {"orientation": "h", "yanchor": "top", "y": -0.18,
+                                   "font": {"size": 11}}
+        figures[club] = fig
+
+    data = []
+    for club, color in zip(clubs, palette):
+        data += _club_scatter(shots[shots["club"] == club], color)[0:1]
+    circles = []
+    gap_annotations = []
+    for row in zone.to_dict("records"):
+        light, dark = _club_hue(row["club"], clubs)
+        circles.append(_ellipse_trace(row["aim_side_yd"], row["avg_carry_yd"],
+                                      row["semi_x_95"], row["semi_y_95"],
+                                      name=f"{row['club']} 95%", color=light, width=2))
+        circles.append(_ellipse_trace(row["aim_side_yd"], row["avg_carry_yd"],
+                                      row["semi_x_68"], row["semi_y_68"],
+                                      name=f"{row['club']} 68%", color=dark,
+                                      width=1.5, fill="fill"))
+    rows = zone.to_dict("records")
+    x_lo, y_bottom, top = _square_view(
+        min(float(shots["carry_side_yd"].min()),
+            min(r["aim_side_yd"] - r["semi_x_95"] for r in rows)),
+        max(float(shots["carry_side_yd"].max()),
+            max(r["aim_side_yd"] + r["semi_x_95"] for r in rows)),
+        min(float(shots["carry_yd"].min()),
+            min(r["avg_carry_yd"] - r["semi_y_95"] for r in rows)),
+        max(float(shots["carry_yd"].max()),
+            max(r["avg_carry_yd"] + r["semi_y_95"] for r in rows)))
+    shapes = _fairway_layout_shapes(y_bottom, top)
+    for lo, hi, label in _gap_bands(zone):
+        shapes.append({"type": "rect", "x0": -1, "x1": 1, "xref": "paper",
+                       "y0": lo, "y1": hi, "name": "gap",
+                       "line": {"width": 0}, "fillcolor": _GAP_FILL, "layer": "below"})
+        gap_annotations.append(
+            {"xref": "paper", "yref": "y", "x": 0.5, "xanchor": "center",
+             "y": (lo + hi) / 2, "text": label, "showarrow": False,
+             "font": {"size": 11, "color": "#b35c00"}})
+    all_layout = _fairway_layout("All clubs", len(shots), x_lo, y_bottom, top)
+    all_layout["shapes"] = shapes
+    all_layout["showlegend"] = True
+    all_layout["legend"] = {"orientation": "h", "yanchor": "top", "y": -0.18,
+                            "font": {"size": 11}}
+    all_layout["annotations"] = all_layout["annotations"] + gap_annotations
+    figures["all"] = {"data": data + circles, "layout": all_layout,
+                      "config": {"displaylogo": False}}
+    return {"tabs": ["all"] + clubs, "figures": figures}
+
+
 def rolling_spread(rolling_df) -> dict:
     """One line per club: rolling spread as % of carry — the 'am I improving' chart."""
     traces = []

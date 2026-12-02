@@ -35,6 +35,10 @@
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 1rem; }
     .err { color: #b00020; } .ok { color: #1a7f37; }
     a.clublink { color: var(--accent); text-decoration: none; }
+    .tabrow { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: .6rem; }
+    .tabrow button { background: #fff; border: 1px solid var(--line); border-radius: 8px;
+      padding: .3rem .7rem; font-size: .85rem; cursor: pointer; color: var(--ink); }
+    .tabrow button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
   </style>
 </head>
 <body>
@@ -52,6 +56,24 @@
 <script>
   function renderFig(id, fig) {
     Plotly.newPlot(id, fig.data, fig.layout, fig.config || {displaylogo: false});
+  }
+  function renderFairway(divId, tabsId, fairway) {
+    const figs = fairway.figures;
+    const box = document.getElementById(tabsId);
+    if (fairway.tabs.length <= 2) box.style.display = "none";
+    function show(key, btn) {
+      renderFig(divId, figs[key]);
+      box.querySelectorAll("button").forEach(b => b.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+    }
+    fairway.tabs.forEach((t, i) => {
+      const b = document.createElement("button");
+      b.textContent = t === "all" ? "All clubs" : t;
+      b.onclick = () => show(t, b);
+      box.appendChild(b);
+      if (i === 0) b.classList.add("active");
+    });
+    show(fairway.tabs[0], box.querySelector("button"));
   }
 </script>
 {% block plots %}{% endblock %}

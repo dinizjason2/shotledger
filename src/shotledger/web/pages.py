@@ -66,7 +66,7 @@ def register_pages(app: FastAPI, store_fn, load_shots_fn):
             "headline": headline,
             "stats": stats.to_dict(orient="records"),
             "distance_fig": figures.distance_box(shots),
-            "dispersion_fig": figures.dispersion_scatter(shots),
+            "fairway": figures.fairway_dispersion(shots),
             "scope": _scope_params(request)[0],
             "since": _scope_params(request)[1] or "",
             "active": "overview",
@@ -195,7 +195,7 @@ def register_pages(app: FastAPI, store_fn, load_shots_fn):
             "shots_n": len(shots),
             "session_date": shots["session_date"].max(),
             "stats": stats.to_dict(orient="records"),
-            "dispersion_fig": figures.dispersion_scatter(shots),
+            "fairway": figures.fairway_dispersion(shots),
             "distance_fig": figures.distance_box(shots),
             "active": "overview",
         })

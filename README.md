@@ -14,7 +14,7 @@ this tool calls that API directly with the report id from your share link.
 ```bash
 git clone https://github.com/petecheslock/shotledger.git && cd shotledger
 uv sync
-uv run pytest        # 118 tests, no network and no data/ needed
+uv run pytest        # 128 tests, no network and no data/ needed
 ```
 
 Requires [uv](https://docs.astral.sh/uv/). Python 3.12 comes from `uv.lock`; you do
@@ -29,7 +29,9 @@ uv run shotledger serve        # → http://127.0.0.1:8321
 ```
 
 - **Overview** — club stats (longest/middle/shortest, left/right bias, dispersion),
-  distance box plots, dispersion landing map; scope switch: all / latest / since
+  distance box plots, TrackMan-style dispersion map: shots on a 25-yd sample fairway
+  with centerline, per club or all clubs with 68%/95% coverage ellipses and gapping
+  bands; scope switch: all / latest / since
 - **Trends** — carry and dispersion across sessions (fills in as you add reports)
 - **Dispersion** — your **aim window** per club (the yard box you actually cover,
   bounded by your real left/right/short/long extremes), the 1σ/2σ ellipses and 95%

@@ -169,6 +169,30 @@ def test_dispersion_page_shows_aim_window(loaded_client):
         assert label in resp.text, f"missing window column: {label}"
 
 
+def test_overview_shows_fairway_tabs(loaded_client):
+    resp = loaded_client.get("/")
+    assert resp.status_code == 200
+    assert 'renderFairway("fairway-fig", "fairway-tabs",' in resp.text
+    assert '"tabs": ["all"' in resp.text or '"tabs":["all"' in resp.text
+    assert "25 yd wide" in resp.text
+
+
+def test_fairway_call_runs_after_function_definition(loaded_client):
+    """Regression: the call once rendered in the content block, before base's
+    renderFairway definition, throwing ReferenceError and leaving the panel empty."""
+    for path in ("/", f"/report/{REPORT_ID}"):
+        text = loaded_client.get(path).text
+        call = text.find('renderFairway("fairway-fig"')
+        definition = text.index("function renderFairway(")
+        assert 0 <= definition < call, f"{path}: renderFairway called before defined"
+
+
+def test_report_page_shows_fairway_tabs(loaded_client):
+    resp = loaded_client.get(f"/report/{REPORT_ID}")
+    assert resp.status_code == 200
+    assert 'renderFairway("fairway-fig", "fairway-tabs",' in resp.text
+
+
 def test_dispersion_page_window_matches_the_api(loaded_client):
     """The page must show the same numbers the API reports, not a second calc."""
     page = loaded_client.get("/dispersion").text

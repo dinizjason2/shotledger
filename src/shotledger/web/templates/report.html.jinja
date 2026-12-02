@@ -19,11 +19,10 @@
   </table>
 </div>
 <div class="panel"><h2>Carry distance</h2><div id="distance-fig"></div></div>
-<div class="panel"><h2>Dispersion map</h2><div id="dispersion-fig"></div></div>
+{% set fig_id = "fairway-fig" %}{% set tabs_id = "fairway-tabs" %}
+{% include "_fairway_panel.html.jinja" %}
 {% endblock %}
 {% block plots %}
-<script>
-renderFig("distance-fig", {{ distance_fig | tojson }});
-renderFig("dispersion-fig", {{ dispersion_fig | tojson }});
-</script>
+<script>renderFig("distance-fig", {{ distance_fig | tojson }});</script>
+<script>renderFairway("fairway-fig", "fairway-tabs", {{ fairway | tojson }});</script>
 {% endblock %}
