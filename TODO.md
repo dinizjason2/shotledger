@@ -309,6 +309,48 @@ Execution order with reasoning at the bottom.
   since/until filter API (item 3); improvement questions also get better
   answers once the item 6 trend machinery exists.
 
+- [ ] **8. Dispersion map: taller corridor + dynamic side window (it reads cramped)**
+  The fairway dispersion map (`fairway_dispersion()` figures.py:342, framed by
+  `_square_view()` figures.py:296 and `_fairway_layout()` figures.py:280) forces a
+  **square yd/unit view** (`min_side = 2 * X_HALF = 60` yd, x range derived as
+  `[x_lo, x_lo + (top - y_bottom)]` to keep y span == x span so the 68%/95%
+  overlays read round). Two symptoms, one root cause:
+  - **Cramped top-to-bottom**: with the square lock the map can never be taller
+    than it is wide, so the 100→200 yd bag (and tee→driver beyond it) is squashed
+    into a short panel — the vertical distance gapping is what the all-clubs
+    coverage view is *for*, and it's the part that looks most cramped.
+  - **~50 yd of dead rough on each side**: the same square inflates the side (x)
+    window toward the full 60 yd minimum even though real shots only reach a
+    handful of yards left/right — width the user never needs, at the cost of height.
+
+  Fix (corridor, not square — the design doc `2026-12-02-overview-fairway-dispersion-design.md:50`
+  actually specified "no equal-aspect … corridor intentionally compressed"; the
+  implementation drifted to square to keep circles round):
+  - **Dynamic side window**: replace the fixed `X_HALF`/`min_side` framing with a
+    side range = furthest-left/right drawn shot (or 95% circle edge, whichever is
+    wider) **plus ~5 yd padding** on each side, still keeping the centerline
+    (x=0) inside the view. Drop `X_HALF`/`min_side` entirely.
+  - **Longer map**: decouple y span from x span. Give the view a taller plot
+    (height driven off the carry span, e.g. a px-per-yard scale with a floor and
+    a cap so it grows with the bag's carry range) instead of `height: 520` fixed.
+  - Trade-off to note: dropping equal-aspect means the 68%/95% overlays stop
+    reading as perfect circles (they become ellipses matching real per-axis σ,
+    which is arguably more honest). If circles-must-stay-round is desired,
+    instead keep `scaleanchor` but cap the square at the side data (so it can't
+    reach 60 yd) — pick one and document it.
+
+  Touch points: `figures.py` (`X_HALF`, `_square_view`, `_fairway_layout`,
+  `fairway_dispersion` both the per-club and all-club bound math); rewrite the
+  three squareness assertions in `tests/test_fairway.py`
+  (`test_all_view_covers_every_club_circle_and_stays_square`,
+  `test_y_axis_zoomed_to_cluster_so_circles_stay_round`,
+  `test_all_view_stays_square_for_extreme_carry_spread`) to assert a data-derived
+  side window (extent + padding) and a taller-than-wide corridor instead.
+
+  Structural position: **isolated UI polish, same surface as item 5** — both edit
+  `fairway_dispersion`/`_fairway_layout`, so do them together or back-to-back to
+  avoid churn; only shares the club-ordering/palette dependency with item 1.
+
 ## Nice to have
 
 ---
@@ -325,11 +367,14 @@ Execution order with reasoning at the bottom.
    (good filler for any spare slot after those).
 5. **Dispersion map toggles** — isolated UI work; only needs 1; lowest risk of
    conflicting with the Trends rebuild.
+8. **Dispersion map corridor (taller + dynamic side window)** — same
+   `fairway_dispersion`/`_fairway_layout` surface as 5; do together or back-to-back.
 6. **Trends redesign** (merged with pooled-chronicals item) — big rebuild;
    start its design research early, but build after 1 and 3.
 7. **Chat assistant** — consumes final names, order, filters, and trend math;
    last.
 
-Parallelization notes: 4 and 5 can run in parallel with each other; 6's design
+Parallelization notes: 4 and 5 can run in parallel with each other; 8 shares the
+`fairway_dispersion` code with 5 so pair them (not in parallel); 6's design
 research can run in parallel with 3–5 while its build waits; 7 waits for
 everything.
