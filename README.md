@@ -107,7 +107,9 @@ young'un, cowboy and sugar. `--call-me` pins one name instead.
 Every dashboard page (`uv run shotledger serve`) has the caddy floating in a
 corner. Drag him wherever you like (the spot is remembered), click him to open
 a chat, and tap one of the question buttons or type your own. **Clear** wipes
-the chat and starts over. Press Escape or click him again to close. The page talks to `GET /api/caddy` and
+the chat and starts over. He blinks, tips his cap when you point at him, and
+acts out his answers: a towel for bad news, a swing for practice tips, the
+flag otherwise (and one now and then while he waits). Press Escape or click him again to close. The page talks to `GET /api/caddy` and
 `POST /api/caddy/ask`.
 
 Five questions to start with:

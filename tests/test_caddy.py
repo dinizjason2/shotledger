@@ -267,6 +267,8 @@ def test_every_page_has_the_floating_caddy(client, page):
     html = client.get(page).text
     assert 'id="agent-caddy"' in html and "/api/caddy/ask" in html
     assert 'id="ac-clear"' in html
+    for move in ("ac-towel", "ac-swing", "ac-flag"):
+        assert move in html
 
 
 def test_cli_conversation(tmp_path):
