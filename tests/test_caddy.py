@@ -128,15 +128,25 @@ def test_sample_questions_all_answer(caddy):
     assert len(SAMPLE_QUESTIONS) == 5
     for q in SAMPLE_QUESTIONS:
         assert caddy.route(q)[0] != "unknown"
-        assert len(caddy.ask(q)) > 100
+        assert len(caddy.ask(q).split()) > 10
+
+
+@pytest.mark.parametrize("question", SAMPLE_QUESTIONS + [
+    "How far do I hit my 7 iron?", "How are my rounds going?", "Does the altitude matter?",
+    "What's my best club?", "help", "hello", "tell me about bowling"])
+def test_answers_stay_short(caddy, question):
+    assert len(caddy.ask(question).split()) <= 50
+
+
+def test_greeting_stays_short(caddy):
+    assert len(caddy.greeting(with_questions=False).split()) <= 40
 
 
 def test_answers_quote_real_numbers(caddy, data_dir):
     d = SessionLog(data_dir, today=TODAY).club_detail("Driver")
     worst = _flat(caddy.ask("What's my worst club?"))
     assert "Driver" in worst and "F grade" in worst
-    assert f"{d['shots']} swings" in worst
-    assert f"{d['in_fairway']} inside a 30-yard fairway" in worst
+    assert f"{d['in_fairway']} of {d['shots']} swings found the fairway" in worst
     practice = _flat(caddy.ask("What should I practice?"))
     assert practice.index("1. Driver") < practice.index("2.")
     assert f"{d['in_fairway']} of {d['shots']}" in practice
@@ -146,7 +156,7 @@ def test_christmas_wants_a_new_driver(caddy, data_dir):
     d = SessionLog(data_dir, today=TODAY).club_detail("Driver")
     answer = _flat(caddy.ask("What should I ask for Christmas?"))
     assert "NEW DRIVER" in answer and "Santa" in answer
-    assert f"only {d['in_fairway']} would've found" in answer
+    assert f"Only {d['in_fairway']} of {d['shots']} drives" in answer
     assert "lump of coal" in answer
 
 
@@ -157,7 +167,7 @@ def test_club_answer_mentions_altitude(caddy):
 
 def test_greeting_knows_denver_and_lists_questions(caddy):
     hello = _flat(caddy.greeting())
-    assert "Denver" in hello and "simulator" in hello
+    assert "Denver" in hello
     assert "yesterday" in hello
     for q in SAMPLE_QUESTIONS:
         assert q in hello
@@ -165,7 +175,7 @@ def test_greeting_knows_denver_and_lists_questions(caddy):
 
 def test_memory_carries_between_chats(data_dir):
     first = AgentCaddy.from_data_dir(data_dir, today=TODAY, rng=random.Random(1))
-    assert "First time" in first.greeting()
+    assert "I'll remember where we left off" in _flat(first.greeting())
     first.remember()
     memory = json.loads((data_dir / "caddy_memory.json").read_text())
     assert memory["last_session"] == "2026-12-07" and memory["worst_club"] == "Driver"
@@ -174,8 +184,8 @@ def test_memory_carries_between_chats(data_dir):
     _add_session(data_dir, date(2026, 12, 11))
     second = AgentCaddy.from_data_dir(data_dir, today=later, rng=random.Random(1))
     hello = _flat(second.greeting())
-    assert "Since we last talked on Dec 8, you've put in 1 more session." in hello
-    assert "Driver's still sprayin' it 24 yards either side, same as last time." in hello
+    assert "1 new session since Dec 8." in hello
+    assert "Driver's still sprayin' 24 yards." in hello
 
     same_day = AgentCaddy.from_data_dir(data_dir, today=TODAY, rng=random.Random(1))
     assert "Back again already?" not in _flat(same_day.greeting())
@@ -213,8 +223,7 @@ def test_call_me_pins_and_unpins_a_nickname(tmp_path):
 def test_unwrapped_answers_for_the_browser(data_dir):
     caddy = AgentCaddy.from_data_dir(data_dir, today=TODAY, width=None)
     answer = caddy.ask("What should I ask for Christmas?")
-    first = answer.split("\n\n")[0]
-    assert "\n" not in first and len(first) > 100
+    assert "\n" not in answer and len(answer) > 100
 
 
 # -- dashboard -------------------------------------------------------------
@@ -229,7 +238,7 @@ def test_api_greeting_and_questions(client, data_dir):
     assert res.status_code == 200
     body = res.json()
     assert body["questions"] == SAMPLE_QUESTIONS
-    assert "Denver" in body["greeting"] and "tap one of them questions" in body["greeting"]
+    assert "Denver" in body["greeting"] and "What's on your mind?" in body["greeting"]
     assert "Type 'bye'" not in body["greeting"]
     assert (data_dir / "caddy_memory.json").exists()
 
@@ -257,6 +266,7 @@ def test_api_without_data_is_friendly(tmp_path):
 def test_every_page_has_the_floating_caddy(client, page):
     html = client.get(page).text
     assert 'id="agent-caddy"' in html and "/api/caddy/ask" in html
+    assert 'id="ac-clear"' in html
 
 
 def test_cli_conversation(tmp_path):

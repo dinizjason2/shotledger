@@ -88,7 +88,7 @@ uv run shotledger rebuild
 Agent Caddy is a personal golf caddy that answers questions about your stored
 sessions. He knows you play in Denver (5,280 ft) on a simulator through the
 winter, remembers how your bag looked the last time you talked, and tells it
-straight, Southern style. Every number he quotes comes from your own shots and
+straight, Southern style, in a sentence or three. Every number he quotes comes from your own shots and
 rounds (`src/shotledger/sessions.py`); there's no AI service and no network.
 
 ```bash
@@ -106,8 +106,8 @@ young'un, cowboy and sugar. `--call-me` pins one name instead.
 
 Every dashboard page (`uv run shotledger serve`) has the caddy floating in a
 corner. Drag him wherever you like (the spot is remembered), click him to open
-a chat, and tap one of the question buttons or type your own. Press Escape or
-click him again to close. The page talks to `GET /api/caddy` and
+a chat, and tap one of the question buttons or type your own. **Clear** wipes
+the chat and starts over. Press Escape or click him again to close. The page talks to `GET /api/caddy` and
 `POST /api/caddy/ask`.
 
 Five questions to start with:

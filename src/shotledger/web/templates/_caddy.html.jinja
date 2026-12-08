@@ -23,12 +23,15 @@
   .ac-panel[hidden], .ac-tease[hidden] { display: none; }
   .ac-root.ac-left .ac-panel { right: auto; left: 0; }
   .ac-root.ac-down .ac-panel { bottom: auto; top: 86px; }
-  .ac-head { background: #14314a; color: #fff; padding: .65rem .9rem; display: flex;
+  .ac-head { background: #0f5c3a; color: #fff; padding: .65rem .9rem; display: flex;
              align-items: center; gap: .5rem; }
   .ac-head b { font-size: .98rem; }
-  .ac-head small { color: #bcd6ea; font-size: .75rem; flex: 1; }
-  .ac-x { all: unset; cursor: pointer; font-size: 1.3rem; line-height: 1; padding: 0 .2rem; color: #bcd6ea; }
-  .ac-x:hover { color: #fff; }
+  .ac-head small { color: #cfe8d9; font-size: .75rem; flex: 1; }
+  .ac-x { all: unset; cursor: pointer; font-size: 1.3rem; line-height: 1; padding: 0 .2rem; color: #cfe8d9; }
+  .ac-x:hover, .ac-clear:hover { color: #fff; }
+  .ac-clear { all: unset; cursor: pointer; font-size: .75rem; color: #cfe8d9; padding: .15rem .45rem;
+              border: 1px solid rgba(255, 255, 255, .35); border-radius: 6px; }
+  .ac-clear:focus-visible, .ac-x:focus-visible { outline: 2px solid #f2c14e; }
   .ac-msgs { flex: 1; overflow-y: auto; padding: .8rem; display: flex; flex-direction: column;
              gap: .55rem; background: #f4f7fa; min-height: 120px; }
   .ac-msg { white-space: pre-wrap; font-size: .88rem; line-height: 1.4; padding: .55rem .75rem;
@@ -49,10 +52,10 @@
 </style>
 
 <div id="agent-caddy" class="ac-root">
-  <div class="ac-tease" id="ac-tease" hidden>Howdy! Click me, or drag me outta your way.
-    I've got opinions about your driver.</div>
+  <div class="ac-tease" id="ac-tease" hidden>Howdy! Click to chat, drag to move.</div>
   <section class="ac-panel" id="ac-panel" role="dialog" aria-label="Agent Caddy chat" hidden>
     <div class="ac-head"><b>Agent Caddy</b><small>Your Denver sim caddy</small>
+      <button type="button" class="ac-clear" id="ac-clear" title="Clear this chat and start over">Clear</button>
       <button type="button" class="ac-x" id="ac-close" aria-label="Close chat">&times;</button></div>
     <div class="ac-msgs" id="ac-msgs" aria-live="polite"></div>
     <div class="ac-chips" id="ac-chips"></div>
@@ -66,23 +69,36 @@
           aria-controls="ac-panel" aria-expanded="false" title="Agent Caddy: click to chat, drag to move">
     <span class="ac-float">
       <svg viewBox="0 0 80 80" width="76" height="76" aria-hidden="true">
-        <circle cx="40" cy="40" r="37" fill="#2f7d4f" stroke="#fff" stroke-width="3"/>
-        <ellipse cx="21.5" cy="48" rx="3.5" ry="5" fill="#e9b88d"/>
-        <ellipse cx="58.5" cy="48" rx="3.5" ry="5" fill="#e9b88d"/>
-        <ellipse cx="40" cy="48" rx="18.5" ry="20" fill="#f2c9a1"/>
-        <ellipse cx="40" cy="33" rx="30" ry="7" fill="#e3c27a" stroke="#b8933f" stroke-width="1.5"/>
-        <path d="M25 32 Q26 15 40 14 Q54 15 55 32 Z" fill="#edcf8a" stroke="#b8933f" stroke-width="1.5"/>
-        <path d="M25.4 28.5 Q40 31.5 54.6 28.5 L55 32 Q40 35 25 32 Z" fill="#8f2f2f"/>
-        <path d="M29 41 l7 -1.6 M51 41 l-7 -1.6" stroke="#d6d6d6" stroke-width="2.6" stroke-linecap="round"/>
-        <circle cx="33.5" cy="45" r="2.2" fill="#2a2a2a"/>
-        <circle cx="46.5" cy="45" r="2.2" fill="#2a2a2a"/>
-        <ellipse cx="40" cy="51" rx="3.3" ry="2.7" fill="#e39e7a"/>
-        <path d="M27 57 Q33 52 40 56 Q47 52 53 57 Q47 60.5 40 58 Q33 60.5 27 57 Z"
-              fill="#f5f5f5" stroke="#c9c9c9" stroke-width="1"/>
-        <path d="M35 61.5 Q40 64.5 45 61.5" stroke="#8a4b3a" stroke-width="1.6" fill="none" stroke-linecap="round"/>
-        <path d="M44.5 62 l10 3.5" stroke="#c9a34a" stroke-width="1.6" stroke-linecap="round"/>
-      </svg>
-    </span>
+        <defs><clipPath id="ac-clip"><circle cx="40" cy="40" r="37"/></clipPath></defs>
+        <circle cx="40" cy="40" r="37" fill="#0f5c3a" stroke="#fff" stroke-width="3"/>
+        <g clip-path="url(#ac-clip)">
+          <path d="M8 82 Q10 61 28 56 L52 56 Q70 61 72 82 Z" fill="#fbfbf6" stroke="#cfd2c8" stroke-width="1.2"/>
+          <path d="M40 63 V82" stroke="#c6c9bf" stroke-width="1.4"/>
+          <path d="M28 56 Q24 66 26 82 M52 56 Q56 66 54 82" stroke="#e1e3da" stroke-width="1" fill="none"/>
+          <rect x="35" y="47" width="10" height="11" rx="3" fill="#d9a77c"/>
+          <path d="M30.5 55 L40 64 L35.5 54.5 Z M49.5 55 L40 64 L44.5 54.5 Z"
+                fill="#fff" stroke="#c6c9bf" stroke-width="1" stroke-linejoin="round"/>
+          <path d="M47 67 h9 v8 q-4.5 2 -9 0 Z" fill="#fff" stroke="#c6c9bf" stroke-width="1"/>
+          <path d="M50 74 V67.5" stroke="#0f5c3a" stroke-width="1.1"/>
+          <path d="M50 67.5 l4 1.5 -4 1.5 Z" fill="#f2c14e"/>
+        </g>
+        <ellipse cx="26.5" cy="39" rx="3" ry="4.2" fill="#d9a77c"/>
+        <ellipse cx="53.5" cy="39" rx="3" ry="4.2" fill="#d9a77c"/>
+        <ellipse cx="40" cy="38.5" rx="13.5" ry="14.5" fill="#e8b98f"/>
+        <path d="M26.2 31 Q27 16.5 40 16 Q53 16.5 53.8 31 Z" fill="#11693f"/>
+        <path d="M33 18.5 Q40 16 47 18.5" stroke="#0c4f31" stroke-width="1" fill="none"/>
+        <circle cx="40" cy="16.4" r="1.4" fill="#0c4f31"/>
+        <path d="M25 30.5 Q40 33.5 55 30.5 Q58 33 57 34.5 Q40 38.5 23 34.5 Q22 33 25 30.5 Z" fill="#0c4f31"/>
+        <path d="M38.5 27 V20.5" stroke="#fff" stroke-width="1.1" stroke-linecap="round"/>
+        <path d="M38.8 20.6 l4.6 1.7 -4.6 1.7 Z" fill="#f2c14e"/>
+        <path d="M31 38 l5.5 -1.2 M49 38 l-5.5 -1.2" stroke="#9a9a9a" stroke-width="2.2" stroke-linecap="round"/>
+        <circle cx="34.5" cy="41.5" r="1.9" fill="#2a2a2a"/>
+        <circle cx="45.5" cy="41.5" r="1.9" fill="#2a2a2a"/>
+        <ellipse cx="40" cy="45.5" rx="2.6" ry="2.1" fill="#d99772"/>
+        <path d="M31.5 49.5 Q36 46.5 40 49 Q44 46.5 48.5 49.5 Q44 52 40 50.5 Q36 52 31.5 49.5 Z"
+              fill="#bdbdbd" stroke="#9a9a9a" stroke-width=".8"/>
+        <path d="M36 53 Q40 55.5 44 53" stroke="#8a4b3a" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+      </svg>    </span>
   </button>
 </div>
 
@@ -179,6 +195,13 @@
     if (!chat.messages.length) greet(); else render();
     input.focus();
   }
+  document.getElementById("ac-clear").addEventListener("click", () => {
+    if (busy) return;
+    chat.messages = [];
+    saveChat();
+    greet();
+    input.focus();
+  });
   document.getElementById("ac-close").addEventListener("click", () => { setOpen(false); bot.focus(); });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !panel.hidden) { setOpen(false); bot.focus(); }
