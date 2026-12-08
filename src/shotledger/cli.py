@@ -230,6 +230,103 @@ def dispersion(ctx, scope, since, club):
         click.echo(f"  {term}: {definition}")
 
 
+@main.command("seed-demo")
+@click.pass_context
+def seed_demo_cmd(ctx):
+    """Load sample Denver simulator sessions and rounds (driver included, sadly)."""
+    from .demo_data import seed_demo
+    result = seed_demo(ctx.obj["data_dir"])
+    click.echo(f"Loaded {result.sessions} simulator sessions ({result.shots} shots, "
+               f"{result.first_date} to {result.last_date}) and {result.rounds} sim rounds "
+               f"into {ctx.obj['data_dir']}")
+    if result.other_reports:
+        click.echo(f"Note: {result.other_reports} other report(s) are in this data dir too, "
+                   "so Agent Caddy will count them. Use a fresh --data-dir for a clean demo.")
+    click.echo('Now try: shotledger caddy')
+
+
+@main.command("log-round")
+@click.option("--course", required=True, help='Course name, e.g. "Pebble Beach (sim)".')
+@click.option("--score", required=True, type=int, help="Total strokes.")
+@click.option("--par", default=72, show_default=True, type=int)
+@click.option("--fairways", default=None, help="Fairways hit, e.g. 6/14.")
+@click.option("--date", "played_on", default=None, help="YYYY-MM-DD (default today).")
+@click.option("--notes", default=None)
+@click.pass_context
+def log_round(ctx, course, score, par, fairways, played_on, notes):
+    """Log a simulator round: date, course, score and fairways."""
+    from datetime import date
+    from .sessions import SessionLog
+    hit = total = None
+    if fairways:
+        try:
+            hit, total = (int(x) for x in fairways.split("/"))
+        except ValueError:
+            raise click.ClickException("--fairways must look like 6/14")
+    played_on = played_on or date.today().isoformat()
+    try:
+        SessionLog(ctx.obj["data_dir"]).log_round(
+            played_on, course, score, par=par, fairways_hit=hit,
+            fairways_total=total, notes=notes)
+    except ValueError as exc:
+        raise click.ClickException(str(exc))
+    click.echo(f"Logged {course} on {played_on}: {score} ({score - par:+d})")
+
+
+@main.command()
+@click.pass_context
+def rounds(ctx):
+    """Show logged simulator rounds."""
+    from .sessions import SessionLog
+    df = SessionLog(ctx.obj["data_dir"]).rounds()
+    if df.empty:
+        click.echo("No rounds logged yet. Run: shotledger log-round --course ... --score ...")
+        return
+    click.echo(df[["played_on", "course", "score", "par", "to_par", "fairways_hit",
+                   "fairways_total"]].to_string(index=False))
+
+
+@main.command()
+@click.argument("question", nargs=-1)
+@click.option("--name", default=None, help="What Agent Caddy should call you (remembered).")
+@click.option("--questions", "show_questions", is_flag=True, help="List sample questions.")
+@click.pass_context
+def caddy(ctx, question, name, show_questions):
+    """Chat with Agent Caddy, your personal golf caddy.
+
+    With a QUESTION, he answers once. Without one, you get a conversation.
+    """
+    from .caddy import EXIT_WORDS, SAMPLE_QUESTIONS, AgentCaddy, save_profile
+    data_dir = ctx.obj["data_dir"]
+    if show_questions:
+        for i, q in enumerate(SAMPLE_QUESTIONS, 1):
+            click.echo(f"{i}. {q}")
+        return
+    agent = AgentCaddy.from_data_dir(data_dir)
+    if name:
+        agent.profile.name = name
+        save_profile(data_dir, agent.profile)
+    if question:
+        click.echo(agent.ask(" ".join(question)))
+        agent.remember()
+        return
+
+    click.echo(f"\nAgent Caddy: {agent.greeting()}")
+    agent.remember()
+    while True:
+        try:
+            text = input("\nYou: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            click.echo(f"\n\nAgent Caddy: {agent.farewell()}")
+            break
+        if not text:
+            continue
+        if text.lower().strip(" .!?") in EXIT_WORDS:
+            click.echo(f"\nAgent Caddy: {agent.farewell()}")
+            break
+        click.echo(f"\nAgent Caddy: {agent.ask(text)}")
+
+
 def _run_output_dir(ctx, out_subdir):
     base: Path = ctx.obj["output_dir"]
     name = out_subdir or datetime.now().strftime("%Y-%m-%d")

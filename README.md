@@ -83,6 +83,64 @@ uv run shotledger trends
 uv run shotledger rebuild
 ```
 
+## Agent Caddy
+
+Agent Caddy is a personal golf caddy that answers questions about your stored
+sessions. He knows you play in Denver (5,280 ft) on a simulator through the
+winter, remembers how your bag looked the last time you talked, and tells it
+straight, Southern style. Every number he quotes comes from your own shots and
+rounds (`src/shotledger/sessions.py`); there's no AI service and no network.
+
+```bash
+uv run shotledger seed-demo        # sample data: 6 sim sessions + 5 sim rounds
+uv run shotledger caddy            # chat; type 'bye' to finish
+uv run shotledger caddy "What should I practice?"   # one question, one answer
+uv run shotledger caddy --name Sam # tell him what to call you (remembered)
+```
+
+Five questions to start with:
+
+1. How did I do this week?
+2. What should I practice?
+3. What's my worst club?
+4. How did my last session go?
+5. What should I ask for Christmas?
+
+He also answers "How far do I hit my 7 iron?", "How are my rounds going?" and
+"Does the Denver altitude matter?".
+
+How he grades a club: side-to-side spread, carry spread and left/right bias,
+each as a percentage of carry, plus half the mishit rate (shots under 85% of
+that club's median carry). Under 8 is an A, under 11 a B, under 15 a C, under
+20 a D, and anything worse is an F. Clubs need 5 shots in the last 30 days to
+be graded. A drive counts as "in the fairway" when it lands within 15 yards of
+the target line.
+
+### Sample data
+
+`seed-demo` writes six evenings of simulator sessions over the last four
+weeks into `data/raw/` and the database, plus five simulator rounds. Every club
+is tidy except the driver, which slices. Dates count back from today, so "this
+week" always has sessions, and re-running replaces the sample data instead of
+duplicating it. Use a separate data directory to keep it apart from your real
+shots:
+
+```bash
+export SHOTLEDGER_DATA_DIR="$HOME/Projects/shotledger-caddy/data"
+uv run shotledger seed-demo
+```
+
+### Logging simulator rounds
+
+```bash
+uv run shotledger log-round --course "Pebble Beach (sim)" --score 84 --fairways 5/14
+uv run shotledger log-round --course "Kennedy (sim)" --score 88 --par 72 --date 2026-12-06
+uv run shotledger rounds
+```
+
+Rounds live in a `rounds` table in `data/shotledger.db`. Agent Caddy keeps
+`data/caddy_profile.json` (who you are) and `data/caddy_memory.json` (what he
+remembers from your last chat) next to it.
 ## Configuration
 
 Everything is configured by environment variable or flag; there is no config file.
