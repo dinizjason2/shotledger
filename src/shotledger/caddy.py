@@ -10,7 +10,7 @@ import json
 import random
 import re
 import textwrap
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import date
 from pathlib import Path
 
@@ -53,17 +53,17 @@ _NUMBER_WORDS = {"three": "3", "four": "4", "five": "5", "six": "6", "seven": "7
                  "fifty-six": "56"}
 
 
+NICKNAMES = ["hoss", "slick", "partner", "big dog", "bubba", "son", "young'un",
+             "cowboy", "sugar"]
+
+
 @dataclass
 class Profile:
-    name: str | None = None
+    nicknames: list = field(default_factory=lambda: list(NICKNAMES))
     city: str = "Denver, Colorado"
     elevation_ft: int = 5280
     winter_setup: str = "golf simulator"
     spring_course: str = "City Park Golf Course"
-
-    @property
-    def call_me(self) -> str:
-        return self.name or "partner"
 
 
 def load_profile(data_dir: Path) -> Profile:
@@ -83,8 +83,9 @@ def save_profile(data_dir: Path, profile: Profile) -> None:
 
 class AgentCaddy:
     def __init__(self, log: SessionLog, profile: Profile | None = None,
-                 rng: random.Random | None = None):
+                 rng: random.Random | None = None, width: int | None = WIDTH):
         self.log = log
+        self.width = width
         self.profile = profile or Profile()
         self.rng = rng or random.Random()
         self.memory_path = log.data_dir / "caddy_memory.json"
@@ -92,8 +93,9 @@ class AgentCaddy:
 
     @classmethod
     def from_data_dir(cls, data_dir: Path, today: date | None = None,
-                      rng: random.Random | None = None) -> "AgentCaddy":
-        return cls(SessionLog(data_dir, today=today), load_profile(data_dir), rng)
+                      rng: random.Random | None = None,
+                      width: int | None = WIDTH) -> "AgentCaddy":
+        return cls(SessionLog(data_dir, today=today), load_profile(data_dir), rng, width)
 
     # -- conversation -----------------------------------------------------
 
@@ -132,12 +134,12 @@ class AgentCaddy:
             return "hello", None
         return "unknown", None
 
-    def greeting(self) -> str:
+    def greeting(self, with_questions: bool = True) -> str:
         p = self.profile
         if not self.log.session_dates():
             return self._no_data()
         lines = [
-            f"Well, howdy, {p.call_me}. Agent Caddy here. I'm your caddy for the "
+            f"Well, howdy, {self._you()}. Agent Caddy here. I'm your caddy for the "
             f"{p.city.split(',')[0]} winter, while the snow's on {p.spring_course} and "
             f"you're swingin' at a {p.winter_setup} screen instead.",
         ]
@@ -148,15 +150,18 @@ class AgentCaddy:
             f"({_a(last.best['grade'])}). Your {last.worst['club']} was "
             f"{self._pick(_WILD)} ({_a(last.worst['grade'])}).")
         lines.append(self._memory_line())
-        lines.append("Ask me anything. Here's a few to get you started:")
-        lines.extend(f"  {i}. {q}" for i, q in enumerate(SAMPLE_QUESTIONS, 1))
-        lines.append("Type 'bye' when you're done.")
-        return _wrap(lines)
+        if with_questions:
+            lines.append("Ask me anything. Here's a few to get you started:")
+            lines.extend(f"  {i}. {q}" for i, q in enumerate(SAMPLE_QUESTIONS, 1))
+            lines.append("Type 'bye' when you're done.")
+        else:
+            lines.append("Ask me anything, or tap one of them questions below.")
+        return self._wrap(lines)
 
     def farewell(self) -> str:
         worst = self._worst()
         tip = f" And go hit that {worst['club']}." if worst else ""
-        return _wrap([f"Alright, {self.profile.call_me}. Keep your head down and your "
+        return self._wrap([f"Alright, {self._you()}. Keep your head down and your "
                       f"expectations reasonable.{tip}"])
 
     def remember(self) -> None:
@@ -179,10 +184,10 @@ class AgentCaddy:
 
     def _week(self) -> str:
         w = self.log.week()
-        name = self.profile.call_me
+        name = self._you()
         if not w.sessions:
             last = self.log.last_session()
-            return _wrap([
+            return self._wrap([
                 f"This week? You ain't hit a single ball on that {self.profile.winter_setup} "
                 f"in seven days, {name}. Last session was {_when(last.session_date, self.log.today)}. "
                 "A swing's like a cast iron skillet: leave it sittin' and it rusts."])
@@ -226,7 +231,7 @@ class AgentCaddy:
                          "box is where you're bleedin' strokes.")
         lines.append(f"Verdict: your irons are carryin' this team like a mule haulin' a piano. "
                      f"Fix the {worst['club']} and you're a different golfer.")
-        return _wrap(lines)
+        return self._wrap(lines)
 
     def _practice(self) -> str:
         graded = self._graded()
@@ -234,7 +239,7 @@ class AgentCaddy:
         d = self.log.club_detail(worst["club"])
         runner_up = graded.iloc[-2] if len(graded) > 1 else None
         best = graded.iloc[0]
-        name = self.profile.call_me
+        name = self._you()
         lines = [f"Here's your practice plan, {name}, and I don't want to hear no bellyachin'."]
         lines.append(f"1. {worst['club']}: two of every three balls you hit. It graded "
                      f"{_a(worst['grade'])} over the last 30 days with "
@@ -273,7 +278,7 @@ class AgentCaddy:
         lines.append("Next session, 60 balls: 10 wedges to loosen up, 35 drivers in sets of "
                      "five with a full reset between each, and 15 irons to finish on a happy note.")
         lines.append(self._pick(_ENCOURAGE))
-        return _wrap(lines)
+        return self._wrap(lines)
 
     def _worst(self) -> dict | None:
         graded = self._graded()
@@ -283,7 +288,7 @@ class AgentCaddy:
         graded = self._graded()
         worst = graded.iloc[-1]
         d = self.log.club_detail(worst["club"])
-        name = self.profile.call_me
+        name = self._you()
         lines = [f"Ain't no mystery here, {name}. It's your {worst['club']}, and it ain't close. "
                  f"{worst['grade']} grade.",
                  f"  - {d['shots']} swings in the last 30 days, {d['in_fairway']} inside a "
@@ -300,11 +305,11 @@ class AgentCaddy:
                 f"{worst['club']} sprays it {ratio:.0f} times wider. That's the difference "
                 "between a porch light and a forest fire.")
         lines.append(self._pick(_ENCOURAGE))
-        return _wrap(lines)
+        return self._wrap(lines)
 
     def _best(self) -> str:
         best = self._graded().iloc[0]
-        return _wrap([
+        return self._wrap([
             f"That'd be your {best['club']}, {best['grade']} grade. {best['avg']:.0f} yards "
             f"average carry, {best['side_stdev']:.1f} yards of spread, and "
             f"{best['shots']} shots to prove it. That club's {self._pick(_TIGHT)}. "
@@ -321,12 +326,12 @@ class AgentCaddy:
             f"{s.best['club']} was {self._pick(_TIGHT)}. {s.worst['club']} was "
             f"{self._pick(_WILD)}, missin' {abs(s.worst['avg_side']):.0f} yards "
             f"{_side(s.worst['avg_side'])} on average. I remember it 'cause I had to watch it.")
-        return _wrap(lines)
+        return self._wrap(lines)
 
     def _club(self, club: str) -> str:
         d = self.log.club_detail(club)
         if d is None:
-            return _wrap([f"You ain't hit your {club} in the last month. Can't grade a "
+            return self._wrap([f"You ain't hit your {club} in the last month. Can't grade a "
                           "horse that ain't left the barn."])
         sea_level = d["avg"] / (1 + ALTITUDE_GAIN_PER_1000_FT * self.profile.elevation_ft / 1000)
         lines = [
@@ -342,12 +347,12 @@ class AgentCaddy:
                          f"{d['shots']} would've found a 30-yard fairway.")
         lines.append(f"Mind you, that's Mile High air. At sea level, call it about "
                      f"{sea_level:.0f} yards, so don't go braggin' to your cousins in Georgia.")
-        return _wrap(lines)
+        return self._wrap(lines)
 
     def _rounds(self) -> str:
         rounds = self.log.rounds()
         if rounds.empty:
-            return _wrap(["You ain't logged a round yet. Try: shotledger log-round "
+            return self._wrap(["You ain't logged a round yet. Try: shotledger log-round "
                           "--course \"Pebble Beach (sim)\" --score 84 --fairways 5/14"])
         recent = rounds.tail(5)
         lines = ["Your last few rounds on the sim:"]
@@ -364,12 +369,12 @@ class AgentCaddy:
             lines[-1] += (f" Fairways hit: {hit} of {total} ({_pct(hit, total)}). Shootin' that "
                           "with your irons doin' all the work is like winnin' a pie contest with "
                           "one arm tied behind your back. Get the ball in the short grass.")
-        return _wrap(lines)
+        return self._wrap(lines)
 
     def _denver(self) -> str:
         p = self.profile
         gain = ALTITUDE_GAIN_PER_1000_FT * p.elevation_ft / 1000 * 100
-        return _wrap([
+        return self._wrap([
             f"You're in {p.city}, {p.elevation_ft:,} feet up, and that thin air carries the ball "
             f"roughly {gain:.0f}% farther than at sea level. Your sim's set for Mile High, so "
             "every number I quote you has that free ride baked in.",
@@ -381,14 +386,14 @@ class AgentCaddy:
         if not worst:
             return self._no_data()
         if worst["club"] != "Driver":
-            return _wrap([f"Ask Santa for three lessons on your {worst['club']}. "
+            return self._wrap([f"Ask Santa for three lessons on your {worst['club']}. "
                           "It's the only thing in that bag on the naughty list."])
         d = self.log.club_detail("Driver")
         good = [g for g in self._graded().to_dict("records")
                 if g["club"] != "Driver" and g["grade"] in ("A", "B")]
         best = good[0]["club"] if good else "irons"
-        name = self.profile.call_me
-        return _wrap([
+        name = self._you()
+        return self._wrap([
             f"Christmas? Shoot, {name}, that ain't even a question. You march right up to "
             "Santa and ask for a NEW DRIVER. Underline it twice. Put it above world peace.",
             "Here's what that old stick did for you the last 30 days, and I'm sorry you've "
@@ -418,19 +423,19 @@ class AgentCaddy:
         lines.extend(f"  - {q}" for q in SAMPLE_QUESTIONS)
         lines += ["  - How far do I hit my 7 iron?", "  - How are my rounds going?",
                   "  - Does the Denver altitude matter?"]
-        return _wrap(lines)
+        return self._wrap(lines)
 
     def _hello(self) -> str:
-        return _wrap([f"Howdy, {self.profile.call_me}. What's on your mind? "
+        return self._wrap([f"Howdy, {self._you()}. What's on your mind? "
                       "Ask me 'What should I practice?' if you're feelin' brave."])
 
     def _unknown(self) -> str:
-        return _wrap(["I'm just an old caddy, and that one went right over my head like a "
+        return self._wrap(["I'm just an old caddy, and that one went right over my head like a "
                       "Denver driver over the fence. Try one of these:"]
                      + [f"  - {q}" for q in SAMPLE_QUESTIONS])
 
     def _no_data(self) -> str:
-        return _wrap(["I ain't got a single session to look at. Load the sample data with "
+        return self._wrap(["I ain't got a single session to look at. Load the sample data with "
                       "'shotledger seed-demo', or scrape a TrackMan report, and holler back."])
 
     # -- helpers ----------------------------------------------------------
@@ -501,6 +506,12 @@ class AgentCaddy:
     def _pick(self, options):
         return self.rng.choice(options)
 
+    def _you(self) -> str:
+        return self._pick(self.profile.nicknames or NICKNAMES)
+
+    def _wrap(self, lines) -> str:
+        return _wrap(lines, self.width)
+
 
 def _aliases(club: str) -> list:
     low = club.lower()
@@ -526,16 +537,17 @@ def _normalize(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-def _wrap(lines) -> str:
+def _wrap(lines, width: int | None = WIDTH) -> str:
     out = []
     for line in lines:
         if not line:
             continue
         if line.startswith("  "):
             marker = line[:line.index(" ", 2) + 1]
-            out.append(textwrap.fill(line, WIDTH, subsequent_indent=" " * len(marker)))
+            out.append(textwrap.fill(line, width, subsequent_indent=" " * len(marker))
+                       if width else line)
         else:
-            out.append(textwrap.fill(line, WIDTH))
+            out.append(textwrap.fill(line, width) if width else line)
     joined, prev_bullet = [], False
     for block in out:
         bullet = block.startswith("  ")

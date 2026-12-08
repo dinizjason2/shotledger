@@ -19,6 +19,10 @@ class ScrapeRequest(BaseModel):
     url: str = Field(min_length=1)
 
 
+class CaddyQuestion(BaseModel):
+    question: str = Field(min_length=1, max_length=500)
+
+
 def create_app(data_dir: Path, ingest_fn=None) -> FastAPI:
     """Build the app. `ingest_fn(url) -> IngestResult` is injectable for tests;
     defaults to the shared ingest flow against `data_dir`.
@@ -111,6 +115,25 @@ def create_app(data_dir: Path, ingest_fn=None) -> FastAPI:
             raise HTTPException(400, str(exc))
         return {"report_id": result.report_id, "shot_count": result.shot_count,
                 "session_date": result.session_date, "clubs": result.clubs}
+
+    @app.get("/api/caddy")
+    def api_caddy_greeting():
+        from .caddy import SAMPLE_QUESTIONS, AgentCaddy
+        agent = AgentCaddy.from_data_dir(data_dir, width=None)
+        greeting = agent.greeting(with_questions=False)
+        if agent.log.session_dates():
+            agent.remember()
+        return {"greeting": greeting, "questions": SAMPLE_QUESTIONS}
+
+    @app.post("/api/caddy/ask")
+    def api_caddy_ask(req: CaddyQuestion, request: Request):
+        _check_origin(request)
+        from .caddy import AgentCaddy
+        agent = AgentCaddy.from_data_dir(data_dir, width=None)
+        answer = agent.ask(req.question.strip())
+        if agent.log.session_dates():
+            agent.remember()
+        return {"answer": answer}
 
     # ------------------------------------------------------------------
     # Pages

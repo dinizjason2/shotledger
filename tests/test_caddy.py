@@ -5,8 +5,10 @@ from datetime import date
 
 import pytest
 from click.testing import CliRunner
+from fastapi.testclient import TestClient
 
-from shotledger.caddy import SAMPLE_QUESTIONS, AgentCaddy, Profile, load_profile
+from shotledger.api import create_app
+from shotledger.caddy import NICKNAMES, SAMPLE_QUESTIONS, AgentCaddy, Profile, load_profile
 from shotledger.cli import main
 from shotledger.demo_data import ROUNDS, SESSIONS, build_report, seed_demo
 from shotledger.parser import parse_report
@@ -187,14 +189,74 @@ def test_no_data_is_friendly(tmp_path):
     assert "seed-demo" in caddy.ask("How did I do this week?")
 
 
-def test_profile_name_is_remembered(tmp_path):
+def test_nicknames_rotate(data_dir):
+    caddy = AgentCaddy.from_data_dir(data_dir, today=TODAY, rng=random.Random(3))
+    used = set()
+    for _ in range(40):
+        answer = caddy.ask("hello")
+        used |= {n for n in NICKNAMES if f"Howdy, {n}." in answer}
+    assert len(used) >= 5
+
+
+def test_call_me_pins_and_unpins_a_nickname(tmp_path):
     runner = CliRunner()
     seed_demo(tmp_path)
-    out = runner.invoke(main, ["--data-dir", str(tmp_path), "caddy", "--name", "Ace",
-                               "hello"])
+    base = ["--data-dir", str(tmp_path), "caddy"]
+    out = runner.invoke(main, base + ["--call-me", "Ace", "hello"])
     assert out.exit_code == 0, out.output
     assert "Howdy, Ace" in _flat(out.output)
-    assert load_profile(tmp_path) == Profile(name="Ace")
+    assert load_profile(tmp_path) == Profile(nicknames=["Ace"])
+    runner.invoke(main, base + ["--call-me", "mix", "hello"])
+    assert load_profile(tmp_path).nicknames == NICKNAMES
+
+
+def test_unwrapped_answers_for_the_browser(data_dir):
+    caddy = AgentCaddy.from_data_dir(data_dir, today=TODAY, width=None)
+    answer = caddy.ask("What should I ask for Christmas?")
+    first = answer.split("\n\n")[0]
+    assert "\n" not in first and len(first) > 100
+
+
+# -- dashboard -------------------------------------------------------------
+
+@pytest.fixture
+def client(data_dir):
+    return TestClient(create_app(data_dir))
+
+
+def test_api_greeting_and_questions(client, data_dir):
+    res = client.get("/api/caddy")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["questions"] == SAMPLE_QUESTIONS
+    assert "Denver" in body["greeting"] and "tap one of them questions" in body["greeting"]
+    assert "Type 'bye'" not in body["greeting"]
+    assert (data_dir / "caddy_memory.json").exists()
+
+
+def test_api_ask(client):
+    res = client.post("/api/caddy/ask", json={"question": "What should I ask for Christmas?"})
+    assert res.status_code == 200
+    assert "NEW DRIVER" in res.json()["answer"]
+    assert client.post("/api/caddy/ask", json={"question": ""}).status_code == 422
+
+
+def test_api_ask_rejects_other_sites(client):
+    res = client.post("/api/caddy/ask", json={"question": "hi"},
+                      headers={"origin": "https://evil.example"})
+    assert res.status_code == 403
+
+
+def test_api_without_data_is_friendly(tmp_path):
+    body = TestClient(create_app(tmp_path)).get("/api/caddy").json()
+    assert "seed-demo" in body["greeting"]
+    assert not (tmp_path / "caddy_memory.json").exists()
+
+
+@pytest.mark.parametrize("page", ["/", "/trends", "/shots", "/dispersion", "/scrape"])
+def test_every_page_has_the_floating_caddy(client, page):
+    html = client.get(page).text
+    assert 'id="agent-caddy"' in html and "/api/caddy/ask" in html
 
 
 def test_cli_conversation(tmp_path):

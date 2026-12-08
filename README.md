@@ -95,8 +95,20 @@ rounds (`src/shotledger/sessions.py`); there's no AI service and no network.
 uv run shotledger seed-demo        # sample data: 6 sim sessions + 5 sim rounds
 uv run shotledger caddy            # chat; type 'bye' to finish
 uv run shotledger caddy "What should I practice?"   # one question, one answer
-uv run shotledger caddy --name Sam # tell him what to call you (remembered)
+uv run shotledger caddy --call-me hoss   # always call you "hoss" (remembered)
+uv run shotledger caddy --call-me mix    # back to rotating nicknames
 ```
+
+He mixes up what he calls you: hoss, slick, partner, big dog, bubba, son,
+young'un, cowboy and sugar. `--call-me` pins one name instead.
+
+### In the dashboard
+
+Every dashboard page (`uv run shotledger serve`) has the caddy floating in a
+corner. Drag him wherever you like (the spot is remembered), click him to open
+a chat, and tap one of the question buttons or type your own. Press Escape or
+click him again to close. The page talks to `GET /api/caddy` and
+`POST /api/caddy/ask`.
 
 Five questions to start with:
 
@@ -141,6 +153,7 @@ uv run shotledger rounds
 Rounds live in a `rounds` table in `data/shotledger.db`. Agent Caddy keeps
 `data/caddy_profile.json` (who you are) and `data/caddy_memory.json` (what he
 remembers from your last chat) next to it.
+
 ## Configuration
 
 Everything is configured by environment variable or flag; there is no config file.

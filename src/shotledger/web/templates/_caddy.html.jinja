@@ -1,0 +1,263 @@
+{# Agent Caddy: a draggable caddy that floats on every page and chats via /api/caddy. #}
+<style>
+  .ac-root { position: fixed; z-index: 9999; width: 76px; height: 76px; touch-action: none;
+             font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .ac-bot { all: unset; display: block; width: 76px; height: 76px; cursor: grab; border-radius: 50%; }
+  .ac-bot:focus-visible { outline: 3px solid #f2c14e; outline-offset: 3px; }
+  .ac-root.ac-dragging .ac-bot { cursor: grabbing; }
+  .ac-float { display: block; animation: ac-bob 3.2s ease-in-out infinite;
+              filter: drop-shadow(0 6px 10px rgba(20, 49, 74, .35)); }
+  .ac-root.ac-dragging .ac-float, .ac-root.ac-open .ac-float { animation-play-state: paused; }
+  @keyframes ac-bob { 0%, 100% { transform: translateY(0) rotate(-2deg); }
+                      50% { transform: translateY(-7px) rotate(2deg); } }
+  @media (prefers-reduced-motion: reduce) { .ac-float { animation: none; } }
+  .ac-tease { position: absolute; bottom: 84px; right: 0; width: 210px; background: #fff;
+              color: #1c2733; border: 1px solid #dde5ec; border-radius: 12px; padding: .55rem .75rem;
+              font-size: .85rem; box-shadow: 0 6px 18px rgba(20, 49, 74, .18); }
+  .ac-root.ac-left .ac-tease { right: auto; left: 0; }
+  .ac-root.ac-down .ac-tease { bottom: auto; top: 84px; }
+  .ac-panel { position: absolute; width: min(370px, 92vw); display: flex; flex-direction: column;
+              background: #fff; border: 1px solid #dde5ec; border-radius: 14px; overflow: hidden;
+              box-shadow: 0 14px 40px rgba(20, 49, 74, .28); color: #1c2733;
+              bottom: 86px; right: 0; }
+  .ac-panel[hidden], .ac-tease[hidden] { display: none; }
+  .ac-root.ac-left .ac-panel { right: auto; left: 0; }
+  .ac-root.ac-down .ac-panel { bottom: auto; top: 86px; }
+  .ac-head { background: #14314a; color: #fff; padding: .65rem .9rem; display: flex;
+             align-items: center; gap: .5rem; }
+  .ac-head b { font-size: .98rem; }
+  .ac-head small { color: #bcd6ea; font-size: .75rem; flex: 1; }
+  .ac-x { all: unset; cursor: pointer; font-size: 1.3rem; line-height: 1; padding: 0 .2rem; color: #bcd6ea; }
+  .ac-x:hover { color: #fff; }
+  .ac-msgs { flex: 1; overflow-y: auto; padding: .8rem; display: flex; flex-direction: column;
+             gap: .55rem; background: #f4f7fa; min-height: 120px; }
+  .ac-msg { white-space: pre-wrap; font-size: .88rem; line-height: 1.4; padding: .55rem .75rem;
+            border-radius: 12px; max-width: 92%; }
+  .ac-caddy { background: #fff; border: 1px solid #dde5ec; align-self: flex-start;
+              border-bottom-left-radius: 4px; }
+  .ac-you { background: #1f6fb2; color: #fff; align-self: flex-end; border-bottom-right-radius: 4px; }
+  .ac-typing { color: #66788a; font-style: italic; }
+  .ac-chips { display: flex; gap: .35rem; flex-wrap: wrap; padding: .55rem .8rem 0; }
+  .ac-chips button { all: unset; cursor: pointer; font-size: .78rem; border: 1px solid #c9d7e3;
+                     border-radius: 999px; padding: .25rem .6rem; color: #14314a; background: #fff; }
+  .ac-chips button:hover, .ac-chips button:focus-visible { background: #eaf2f9; border-color: #1f6fb2; }
+  .ac-form { display: flex; gap: .4rem; padding: .6rem .8rem .8rem; }
+  .ac-form input { flex: 1; min-width: 0; }
+  .ac-form button { border: 0; border-radius: 8px; background: #1f6fb2; color: #fff; padding: 0 .9rem;
+                    font-size: .9rem; cursor: pointer; }
+  .ac-form button:disabled { opacity: .5; cursor: default; }
+</style>
+
+<div id="agent-caddy" class="ac-root">
+  <div class="ac-tease" id="ac-tease" hidden>Howdy! Click me, or drag me outta your way.
+    I've got opinions about your driver.</div>
+  <section class="ac-panel" id="ac-panel" role="dialog" aria-label="Agent Caddy chat" hidden>
+    <div class="ac-head"><b>Agent Caddy</b><small>Your Denver sim caddy</small>
+      <button type="button" class="ac-x" id="ac-close" aria-label="Close chat">&times;</button></div>
+    <div class="ac-msgs" id="ac-msgs" aria-live="polite"></div>
+    <div class="ac-chips" id="ac-chips"></div>
+    <form class="ac-form" id="ac-form">
+      <input id="ac-input" maxlength="500" autocomplete="off" placeholder="Ask your caddy..."
+             aria-label="Ask Agent Caddy">
+      <button type="submit" id="ac-send">Ask</button>
+    </form>
+  </section>
+  <button type="button" class="ac-bot" id="ac-bot" aria-label="Open Agent Caddy"
+          aria-controls="ac-panel" aria-expanded="false" title="Agent Caddy: click to chat, drag to move">
+    <span class="ac-float">
+      <svg viewBox="0 0 80 80" width="76" height="76" aria-hidden="true">
+        <circle cx="40" cy="40" r="37" fill="#2f7d4f" stroke="#fff" stroke-width="3"/>
+        <ellipse cx="21.5" cy="48" rx="3.5" ry="5" fill="#e9b88d"/>
+        <ellipse cx="58.5" cy="48" rx="3.5" ry="5" fill="#e9b88d"/>
+        <ellipse cx="40" cy="48" rx="18.5" ry="20" fill="#f2c9a1"/>
+        <ellipse cx="40" cy="33" rx="30" ry="7" fill="#e3c27a" stroke="#b8933f" stroke-width="1.5"/>
+        <path d="M25 32 Q26 15 40 14 Q54 15 55 32 Z" fill="#edcf8a" stroke="#b8933f" stroke-width="1.5"/>
+        <path d="M25.4 28.5 Q40 31.5 54.6 28.5 L55 32 Q40 35 25 32 Z" fill="#8f2f2f"/>
+        <path d="M29 41 l7 -1.6 M51 41 l-7 -1.6" stroke="#d6d6d6" stroke-width="2.6" stroke-linecap="round"/>
+        <circle cx="33.5" cy="45" r="2.2" fill="#2a2a2a"/>
+        <circle cx="46.5" cy="45" r="2.2" fill="#2a2a2a"/>
+        <ellipse cx="40" cy="51" rx="3.3" ry="2.7" fill="#e39e7a"/>
+        <path d="M27 57 Q33 52 40 56 Q47 52 53 57 Q47 60.5 40 58 Q33 60.5 27 57 Z"
+              fill="#f5f5f5" stroke="#c9c9c9" stroke-width="1"/>
+        <path d="M35 61.5 Q40 64.5 45 61.5" stroke="#8a4b3a" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+        <path d="M44.5 62 l10 3.5" stroke="#c9a34a" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+    </span>
+  </button>
+</div>
+
+<script>
+(() => {
+  const POS_KEY = "agentCaddy.pos", CHAT_KEY = "agentCaddy.chat", TEASE_KEY = "agentCaddy.teased";
+  const root = document.getElementById("agent-caddy");
+  const bot = document.getElementById("ac-bot");
+  const panel = document.getElementById("ac-panel");
+  const msgs = document.getElementById("ac-msgs");
+  const chips = document.getElementById("ac-chips");
+  const form = document.getElementById("ac-form");
+  const input = document.getElementById("ac-input");
+  const send = document.getElementById("ac-send");
+  const tease = document.getElementById("ac-tease");
+  const SIZE = 76, MARGIN = 12;
+
+  let chat = load(sessionStorage, CHAT_KEY) || {messages: [], questions: [], open: false};
+  let busy = false;
+
+  function load(store, key) {
+    try { return JSON.parse(store.getItem(key)); } catch (e) { return null; }
+  }
+  function saveChat() { sessionStorage.setItem(CHAT_KEY, JSON.stringify(chat)); }
+
+  // -- position -----------------------------------------------------------
+  function clamp(x, y) {
+    return [Math.min(Math.max(MARGIN, x), window.innerWidth - SIZE - MARGIN),
+            Math.min(Math.max(MARGIN, y), window.innerHeight - SIZE - MARGIN)];
+  }
+  function place(x, y) {
+    [x, y] = clamp(x, y);
+    root.style.left = x + "px";
+    root.style.top = y + "px";
+    root.classList.toggle("ac-left", x + SIZE / 2 < window.innerWidth / 2);
+    root.classList.toggle("ac-down", y + SIZE / 2 < window.innerHeight / 2);
+    fitPanel();
+    return [x, y];
+  }
+  function fitPanel() {
+    const r = root.getBoundingClientRect();
+    const room = root.classList.contains("ac-down")
+      ? window.innerHeight - r.bottom - 20 : r.top - 20;
+    panel.style.maxHeight = Math.max(260, Math.min(room, 620)) + "px";
+  }
+  const saved = load(localStorage, POS_KEY);
+  let pos = saved ? place(saved.x, saved.y)
+                  : place(window.innerWidth - SIZE - 28, window.innerHeight - SIZE - 28);
+  window.addEventListener("resize", () => { pos = place(pos[0], pos[1]); });
+
+  // -- drag vs click ------------------------------------------------------
+  let drag = null, justDragged = false;
+  bot.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    drag = {sx: e.clientX, sy: e.clientY, x: pos[0], y: pos[1], moved: false};
+    bot.setPointerCapture(e.pointerId);
+  });
+  bot.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+    if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+    drag.moved = true;
+    root.classList.add("ac-dragging");
+    hideTease();
+    pos = place(drag.x + dx, drag.y + dy);
+  });
+  function endDrag() {
+    if (!drag) return;
+    if (drag.moved) {
+      justDragged = true;
+      localStorage.setItem(POS_KEY, JSON.stringify({x: pos[0], y: pos[1]}));
+    }
+    root.classList.remove("ac-dragging");
+    drag = null;
+  }
+  bot.addEventListener("pointerup", endDrag);
+  bot.addEventListener("pointercancel", endDrag);
+  bot.addEventListener("click", () => {
+    if (justDragged) { justDragged = false; return; }
+    setOpen(panel.hidden);
+  });
+
+  // -- panel --------------------------------------------------------------
+  function setOpen(open) {
+    panel.hidden = !open;
+    root.classList.toggle("ac-open", open);
+    bot.setAttribute("aria-expanded", String(open));
+    bot.setAttribute("aria-label", open ? "Close Agent Caddy" : "Open Agent Caddy");
+    chat.open = open;
+    saveChat();
+    if (!open) return;
+    hideTease();
+    fitPanel();
+    if (!chat.messages.length) greet(); else render();
+    input.focus();
+  }
+  document.getElementById("ac-close").addEventListener("click", () => { setOpen(false); bot.focus(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !panel.hidden) { setOpen(false); bot.focus(); }
+  });
+
+  function render(typing) {
+    msgs.replaceChildren(...chat.messages.map(m => {
+      const div = document.createElement("div");
+      div.className = "ac-msg " + (m.who === "you" ? "ac-you" : "ac-caddy");
+      div.textContent = m.text;
+      return div;
+    }));
+    if (typing) {
+      const div = document.createElement("div");
+      div.className = "ac-msg ac-caddy ac-typing";
+      div.textContent = "Agent Caddy is chewin' on it...";
+      msgs.appendChild(div);
+    }
+    chips.replaceChildren(...chat.questions.map(q => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = q;
+      b.addEventListener("click", () => ask(q));
+      return b;
+    }));
+    send.disabled = busy;
+    const last = msgs.lastElementChild;
+    // long answers: show the start of the newest reply, not its last paragraph
+    msgs.scrollTop = last && !typing && last.classList.contains("ac-caddy")
+      ? last.offsetTop - msgs.offsetTop - 8 : msgs.scrollHeight;
+  }
+
+  async function greet() {
+    busy = true; render(true);
+    try {
+      const res = await fetch("/api/caddy");
+      if (!res.ok) throw new Error(res.status);
+      const data = await res.json();
+      chat.questions = data.questions;
+      chat.messages.push({who: "caddy", text: data.greeting});
+    } catch (e) {
+      chat.messages.push({who: "caddy", text: "Shoot, I can't find your scorecard. Is the dashboard server still runnin'?"});
+    }
+    busy = false; saveChat(); render();
+  }
+
+  async function ask(question) {
+    question = question.trim();
+    if (!question || busy) return;
+    chat.messages.push({who: "you", text: question});
+    busy = true; saveChat(); render(true);
+    try {
+      const res = await fetch("/api/caddy/ask", {
+        method: "POST", headers: {"content-type": "application/json"},
+        body: JSON.stringify({question}),
+      });
+      if (!res.ok) throw new Error(res.status);
+      chat.messages.push({who: "caddy", text: (await res.json()).answer});
+    } catch (e) {
+      chat.messages.push({who: "caddy", text: "Shoot, I lost my train of thought. Try that one again."});
+    }
+    busy = false; saveChat(); render();
+    input.focus();
+  }
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const q = input.value;
+    input.value = "";
+    ask(q);
+  });
+
+  // -- first-visit nudge -------------------------------------------------
+  function hideTease() { tease.hidden = true; }
+  if (chat.open) {
+    setOpen(true);
+  } else if (!sessionStorage.getItem(TEASE_KEY)) {
+    sessionStorage.setItem(TEASE_KEY, "1");
+    setTimeout(() => { if (panel.hidden) tease.hidden = false; }, 1200);
+    setTimeout(hideTease, 9000);
+  }
+})();
+</script>

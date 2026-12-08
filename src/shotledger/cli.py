@@ -288,23 +288,25 @@ def rounds(ctx):
 
 @main.command()
 @click.argument("question", nargs=-1)
-@click.option("--name", default=None, help="What Agent Caddy should call you (remembered).")
+@click.option("--call-me", default=None,
+              help="One nickname for Agent Caddy to use, or 'mix' to rotate (remembered).")
 @click.option("--questions", "show_questions", is_flag=True, help="List sample questions.")
 @click.pass_context
-def caddy(ctx, question, name, show_questions):
+def caddy(ctx, question, call_me, show_questions):
     """Chat with Agent Caddy, your personal golf caddy.
 
     With a QUESTION, he answers once. Without one, you get a conversation.
     """
-    from .caddy import EXIT_WORDS, SAMPLE_QUESTIONS, AgentCaddy, save_profile
+    from .caddy import EXIT_WORDS, NICKNAMES, SAMPLE_QUESTIONS, AgentCaddy, save_profile
     data_dir = ctx.obj["data_dir"]
     if show_questions:
         for i, q in enumerate(SAMPLE_QUESTIONS, 1):
             click.echo(f"{i}. {q}")
         return
     agent = AgentCaddy.from_data_dir(data_dir)
-    if name:
-        agent.profile.name = name
+    if call_me:
+        agent.profile.nicknames = (list(NICKNAMES) if call_me.strip().lower() == "mix"
+                                   else [call_me.strip()])
         save_profile(data_dir, agent.profile)
     if question:
         click.echo(agent.ask(" ".join(question)))
